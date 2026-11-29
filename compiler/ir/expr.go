@@ -416,6 +416,19 @@ func (fl *fnLower) builtinCall(e *ast.CallExpr, name string) Value {
 			return fl.b.Call("way_map_len", []Value{fl.eval(e.Args[0])}, types.IntT)
 		}
 		return fl.b.Call("way_str_len", []Value{fl.eval(e.Args[0])}, types.IntT)
+	case "append":
+		sliceT, ok := fl.l.prog.TypeOf(e).(*types.Slice)
+		if !ok {
+			fl.fail(e.Pos(), "append was not resolved to a slice")
+			return zeroValue(fl.l.prog.TypeOf(e))
+		}
+		s := fl.eval(e.Args[0])
+		for _, arg := range e.Args[1:] {
+			elem := fl.coerce(fl.eval(arg), sliceT.Elem)
+			slot := fl.addrTemp(elem, sliceT.Elem)
+			s = fl.b.Append(s, slot, sliceT.Elem)
+		}
+		return s
 	case "range":
 		fl.fail(e.Pos(), "range() can only be used directly in a for loop")
 		return IntConst(0)

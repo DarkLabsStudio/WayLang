@@ -172,6 +172,37 @@ bool way_map_entry(WayMap *m, int64_t i, void *keyOut, void *valOut) {
   return false;
 }
 
+// --- slices ---------------------------------------------------------------
+
+void way_slice_append(WaySlice *out, void *data, int64_t len, int64_t cap,
+                      const void *elem, int64_t elem_size) {
+  if (out == NULL || elem == NULL || elem_size <= 0) {
+    way_fatal("invalid append");
+  }
+  if (len < 0 || cap < len) {
+    way_fatal("invalid slice header in append");
+  }
+  if (len + 1 > cap) {
+    int64_t new_cap = cap == 0 ? 4 : cap * 2;
+    if (new_cap <= len) {
+      new_cap = len + 1;
+    }
+    void *grown = way_seq_alloc(new_cap, elem_size);
+    if (grown == NULL) {
+      way_fatal("out of memory appending to a slice");
+    }
+    if (data != NULL && len > 0) {
+      memcpy(grown, data, (size_t)(len * elem_size));
+    }
+    data = grown;
+    cap = new_cap;
+  }
+  memcpy((char *)data + len * elem_size, elem, (size_t)elem_size);
+  out->data = data;
+  out->len = len + 1;
+  out->cap = cap;
+}
+
 // --- hashing and equality -------------------------------------------------
 
 static uint64_t mix64(uint64_t x) {

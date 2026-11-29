@@ -187,6 +187,16 @@ type MakeSlice struct {
 	Capacity Value
 }
 
+// AppendSlice returns a new slice with Elem appended, reallocating the backing
+// array when the slice is full. Elem is the address of the value to copy and
+// ElemTy its type, which supplies the element size.
+type AppendSlice struct {
+	Result Value
+	Slice  Value
+	Elem   Value
+	ElemTy types.Type
+}
+
 // MakeStruct builds a struct/box value from field values.
 type MakeStruct struct {
 	Result Value
@@ -244,25 +254,26 @@ type Branch struct {
 	Else *Block
 }
 
-func (*Alloca) isInst()     {}
-func (*Load) isInst()       {}
-func (*Store) isInst()      {}
-func (*FieldAddr) isInst()  {}
-func (*ElemAddr) isInst()   {}
-func (*GlobalAddr) isInst() {}
-func (*FuncAddr) isInst()   {}
-func (*Arith) isInst()      {}
-func (*Compare) isInst()    {}
-func (*Convert) isInst()    {}
-func (*Call) isInst()       {}
-func (*Extract) isInst()    {}
-func (*MakeSlice) isInst()  {}
-func (*MakeStruct) isInst() {}
-func (*IfaceCall) isInst()  {}
-func (*Box) isInst()        {}
-func (*Unbox) isInst()      {}
-func (*SeqAlloc) isInst()   {}
-func (*MapNew) isInst()     {}
+func (*Alloca) isInst()      {}
+func (*Load) isInst()        {}
+func (*Store) isInst()       {}
+func (*FieldAddr) isInst()   {}
+func (*ElemAddr) isInst()    {}
+func (*GlobalAddr) isInst()  {}
+func (*FuncAddr) isInst()    {}
+func (*Arith) isInst()       {}
+func (*Compare) isInst()     {}
+func (*Convert) isInst()     {}
+func (*Call) isInst()        {}
+func (*Extract) isInst()     {}
+func (*MakeSlice) isInst()   {}
+func (*AppendSlice) isInst() {}
+func (*MakeStruct) isInst()  {}
+func (*IfaceCall) isInst()   {}
+func (*Box) isInst()         {}
+func (*Unbox) isInst()       {}
+func (*SeqAlloc) isInst()    {}
+func (*MapNew) isInst()      {}
 
 // Terminator instructions.
 func (*Ret) isInst()    {}
@@ -503,6 +514,13 @@ func (b *Builder) MakeSlice(data, length, capacity Value, t types.Type) Value {
 	return res
 }
 
+// Append appends one element to a slice and returns the new header.
+func (b *Builder) Append(s Value, elem Value, elemTy types.Type) Value {
+	res := b.Temp(s.Ty)
+	b.emit(&AppendSlice{Result: res, Slice: s, Elem: elem, ElemTy: elemTy})
+	return res
+}
+
 // MakeStruct builds a struct value.
 func (b *Builder) MakeStruct(t types.Type, fields ...Value) Value {
 	res := b.Temp(t)
@@ -595,6 +613,8 @@ func formatInst(i Inst) string {
 		return fmt.Sprintf("%s = field %s[%d]", i.Result, i.Base, i.Index)
 	case *ElemAddr:
 		return fmt.Sprintf("%s = elem %s[%s]", i.Result, i.Base, i.Index)
+	case *AppendSlice:
+		return fmt.Sprintf("%s = append %s, %s", i.Result, i.Slice, i.Elem)
 	case *GlobalAddr:
 		return fmt.Sprintf("%s = addr @%s", i.Result, i.Result.Name)
 	case *FuncAddr:

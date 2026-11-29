@@ -1,0 +1,113 @@
+package main
+
+import "os"
+
+// Slice append tests: every failure exits with status 1 so `way test` reports FAIL.
+
+func check(name: string, got: int, want: int):
+    if got != want:
+        println(f"FAIL {name}: got {got} want {want}")
+        os.exit(1)
+
+func check_str(name: string, got: string, want: string):
+    if got != want:
+        println(f"FAIL {name}: got {got} want {want}")
+        os.exit(1)
+
+struct Point:
+    x: int
+    y: int
+
+func make_pusher(start: []int) -> func(int) -> []int:
+    xs := start
+    return func(v: int) -> []int:
+        xs = append(xs, v)
+        return xs
+
+func main():
+    # A nil slice is a valid append target.
+    empty: []int = nil
+    empty = append(empty, 42)
+    check("nil slice len", len(empty), 1)
+    check("nil slice value", empty[0], 42)
+
+    # Appending to a literal keeps the existing elements.
+    xs := [1, 2, 3]
+    xs = append(xs, 4)
+    check("literal len", len(xs), 4)
+    check("literal first", xs[0], 1)
+    check("literal last", xs[3], 4)
+
+    # Repeated growth reallocates; every element survives the copy.
+    grown: []int = nil
+    total := 0
+    for i in range(1000):
+        grown = append(grown, i)
+        total += i
+    check("grown len", len(grown), 1000)
+    check("grown first", grown[0], 0)
+    check("grown last", grown[999], 999)
+    check("grown total", total, 499500)
+
+    # append returns a new header; an earlier copy keeps its own length.
+    base := [10, 20]
+    alias := base
+    base = append(base, 30)
+    check("alias len", len(alias), 2)
+    check("base len", len(base), 3)
+    check("base third", base[2], 30)
+    check("alias first", alias[0], 10)
+
+    # One call may append several values.
+    more := append([1, 2], 3, 4)
+    check("multi len", len(more), 4)
+    check("multi last", more[3], 4)
+
+    # String elements are copied into the new backing array.
+    words := ["alpha"]
+    words = append(words, "beta", "gamma")
+    check("string len", len(words), 3)
+    check_str("string elem", words[1], "beta")
+    check_str("string last", words[2], "gamma")
+
+    # Appending an element of the same slice is safe: the value is copied
+    # before the backing array can be replaced.
+    nums := [1, 2]
+    nums = append(nums, nums[0])
+    check("self append len", len(nums), 3)
+    check("self append value", nums[2], 1)
+
+    # Struct elements are copied by value.
+    p0 := Point{x: 1, y: 2}
+    pts := [p0]
+    pts = append(pts, Point{x: 3, y: 4})
+    p := pts[1]
+    check("struct len", len(pts), 2)
+    check("struct x", p.x, 3)
+    check("struct y", p.y, 4)
+
+    # A closure can grow a captured slice and other closures see the result.
+    pusher := make_pusher([5])
+    got := pusher(6)
+    got = pusher(7)
+    check("closure append len", len(got), 3)
+    check("closure append first", got[0], 5)
+    check("closure append last", got[2], 7)
+
+    # Dynamic elements are boxed on the way in.
+    boxed: []any = nil
+    boxed = append(boxed, 7)
+    boxed = append(boxed, "text")
+    check("any len", len(boxed), 2)
+    check_str("any int type", type(boxed[0]), "int")
+    check_str("any string type", type(boxed[1]), "string")
+
+    # Allocation-heavy growth stays correct under collector pressure.
+    tags: []string = nil
+    for i in range(300):
+        tags = append(tags, f"tag-{i}")
+    check("gc len", len(tags), 300)
+    check_str("gc last", tags[299], "tag-299")
+    check("gc first length", len(tags[0]), 5)
+
+    println("ok append")

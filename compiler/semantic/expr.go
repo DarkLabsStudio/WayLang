@@ -731,6 +731,32 @@ func (a *Analyzer) checkBuiltinCall(e *ast.CallExpr, name string) types.Type {
 		}
 		a.prog.Calls[e] = &CallInfo{Kind: CallBuiltin, Builtin: "len"}
 		return a.annotate(e, types.IntT)
+	case "append":
+		if len(e.Args) == 0 {
+			a.errf(e.Pos(), "append expects a slice and at least one value")
+			return a.annotate(e, types.AnyT)
+		}
+		t := a.checkExpr(e.Args[0], nil)
+		slice, ok := t.(*types.Slice)
+		if !ok {
+			a.errf(e.Args[0].Pos(), "append requires a slice, got %s", t)
+			for _, arg := range e.Args[1:] {
+				a.checkExpr(arg, nil)
+			}
+			return a.annotate(e, t)
+		}
+		if len(e.Args) < 2 {
+			a.errf(e.Pos(), "append expects a slice and at least one value")
+			return a.annotate(e, t)
+		}
+		for _, arg := range e.Args[1:] {
+			got := a.checkExpr(arg, slice.Elem)
+			if ok, why := types.Assignable(slice.Elem, got); !ok {
+				a.errf(arg.Pos(), "cannot append %s to %s: %s", got, t, why)
+			}
+		}
+		a.prog.Calls[e] = &CallInfo{Kind: CallBuiltin, Builtin: "append"}
+		return a.annotate(e, t)
 	case "range":
 		if len(e.Args) != 1 {
 			a.errf(e.Pos(), "range takes exactly one argument")

@@ -346,6 +346,16 @@ func (e *emitter) emitInst(i ir.Inst) error {
 		fmt.Fprintf(&e.body, "  %%%s.0 = insertvalue %%way.slice undef, ptr %s, 0\n", i.Result.Name, e.val(i.Data))
 		fmt.Fprintf(&e.body, "  %%%s.1 = insertvalue %%way.slice %%%s.0, i64 %s, 1\n", i.Result.Name, i.Result.Name, e.val(i.Len))
 		fmt.Fprintf(&e.body, "  %%%s = insertvalue %%way.slice %%%s.1, i64 %s, 2\n", i.Result.Name, i.Result.Name, e.val(i.Capacity))
+	case *ir.AppendSlice:
+		n := i.Result.Name
+		fmt.Fprintf(&e.body, "  %%%s.out = alloca %%way.slice\n", n)
+		fmt.Fprintf(&e.body, "  %%%s.data = extractvalue %%way.slice %s, 0\n", n, e.val(i.Slice))
+		fmt.Fprintf(&e.body, "  %%%s.len = extractvalue %%way.slice %s, 1\n", n, e.val(i.Slice))
+		fmt.Fprintf(&e.body, "  %%%s.cap = extractvalue %%way.slice %s, 2\n", n, e.val(i.Slice))
+		fmt.Fprintf(&e.body, "  call void @way_slice_append(ptr sret(%%way.slice) %%%s.out, ptr %%%s.data, i64 %%%s.len, i64 %%%s.cap, ptr %s, i64 %s)\n",
+			n, n, n, n, e.val(i.Elem), e.sizeOf(i.ElemTy))
+		fmt.Fprintf(&e.body, "  %%%s = load %%way.slice, ptr %%%s.out\n", n, n)
+		e.need("way_slice_append", []string{"ptr sret(%way.slice)", "ptr", "i64", "i64", "ptr", "i64"}, "void")
 	case *ir.MakeStruct:
 		return e.emitMakeStruct(i)
 	case *ir.Box:

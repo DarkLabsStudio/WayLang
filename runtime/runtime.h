@@ -111,6 +111,15 @@ bool way_any_le(WayAny a, WayAny b);
 bool way_any_gt(WayAny a, WayAny b);
 bool way_any_ge(WayAny a, WayAny b);
 
+// --- slices ---------------------------------------------------------------
+
+// Appends one element to a slice, growing the backing array when it is full.
+// `out` receives the new header; the input header is left untouched, so the
+// caller decides whether to reassign it. `elem` points at the element to copy
+// and `elem_size` is its size in bytes.
+void way_slice_append(WaySlice *out, void *data, int64_t len, int64_t cap,
+                      const void *elem, int64_t elem_size);
+
 // --- collections ----------------------------------------------------------
 
 typedef struct WayMap WayMap;

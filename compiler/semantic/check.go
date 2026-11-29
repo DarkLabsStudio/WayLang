@@ -111,7 +111,7 @@ func (a *Analyzer) lookup(name string) *Symbol {
 
 // declareBuiltins registers the language's builtin functions.
 func (a *Analyzer) declareBuiltins() {
-	for _, name := range []string{"print", "println", "len", "range", "type"} {
+	for _, name := range []string{"print", "println", "len", "range", "type", "append"} {
 		if _, exists := a.scope.names[name]; exists {
 			continue
 		}
