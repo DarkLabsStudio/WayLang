@@ -68,6 +68,9 @@ unresolved import; external modules are not supported yet.
 | `exit` | `exit(code: int)` | flushes output and terminates the process |
 | `getenv` | `getenv(name: string) -> string` | empty string when unset |
 | `args` | `args() -> []string` | arguments after the executable name |
+| `read_file` | `read_file(path: string) -> (string, error)` | whole file; empty string plus an error on failure |
+| `write_file` | `write_file(path: string, data: string) -> error` | nil on success, an error otherwise |
+| `read_line` | `read_line() -> (string, bool)` | one line from standard input, without the newline; `false` at end of input |
 
 ### `time`
 
@@ -119,8 +122,12 @@ If the function returns an aggregate, check the generated IR with `way build --e
 program on Windows as well: the Win64 aggregate convention is the usual place for a mismatch to
 appear.
 
+The I/O functions use binary mode and return their failures as values instead of terminating the
+process. A missing file therefore reads as `("", error(...))`, which is why the two-result form
+matters: an empty file is `("", nil)`.
+
 ## What is not here yet
 
-File I/O, formatted printing beyond f-strings, sorting, a `bytes` type, random numbers, and an
+Formatted printing beyond f-strings, sorting, a `bytes` type, random numbers, deleting files and an
 assertion or testing package. `ROADMAP.md` tracks them. Until they exist, programs use the builtins,
 the four packages above, and the language itself.

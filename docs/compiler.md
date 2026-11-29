@@ -179,7 +179,10 @@ the C compiler passes and returns aggregates larger than eight bytes indirectly,
 - `%way.box` values passed to dynamic runtime helpers (`way_any_add`, `way_any_eq`, ...) are declared
   as `ptr byval(%way.box)`;
 - dynamic helpers that return a box use `ptr sret(%way.box)` and the caller loads the result;
-- `way_os_args`, which returns a slice, is declared `ptr sret(%way.slice)`;
+- runtime functions that return an aggregate take a hidden destination pointer and are declared
+  `ptr sret(<type>)`: `way_os_args` returns `%way.slice`, while `way_os_read_file` and
+  `way_os_read_line` return tuples that lower to `{ ptr, ptr }` and `{ ptr, i1 }`. The caller loads the
+  aggregate from that slot; `way_os_write_file` returns a single pointer, so it needs no slot;
 - `way_slice_append` takes the destination header as a hidden first pointer and otherwise only
   pointers and integers, so no aggregate crosses the C boundary by value:
   `void way_slice_append(WaySlice *out, void *data, int64_t len, int64_t cap, const void *elem, int64_t elem_size)`.

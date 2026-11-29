@@ -29,6 +29,33 @@ never sees process arguments directly, which is why `os.args()` exists.
 and exits with status 1; it is used for out-of-memory conditions, bounds violations, nil maps and
 other unrecoverable faults.
 
+## Files and standard input
+
+Three `os` functions in `runtime/builtins/app.c` touch the file system and standard input:
+
+| Symbol | Behavior |
+| --- | --- |
+| `way_os_read_file` | reads the whole file into a managed string, or sets an error |
+| `way_os_write_file` | writes the string's bytes in binary mode; returns null on success |
+| `way_os_read_line` | reads one line from `stdin` without its newline; reports end of input |
+
+Reading grows a `malloc` buffer by doubling, then copies it once into a `way_str_from_bytes` payload,
+so the returned text is an ordinary managed string and survives collection. Writing copies the bytes
+out of the string payload directly. Both sides use `fopen` with `"rb"`/`"wb"`, so no newline
+translation happens and files round-trip byte for byte; `read_line` strips a trailing `\r` for CRLF
+input on systems that do not translate it. Paths come from managed strings whose bytes are already
+NUL-terminated, so they are handed to the C library without copying.
+
+Failures are ordinary error values built with `way_error_new`, never `way_fatal`, so a program can
+check the second result of `os.read_file` or the single result of `os.write_file` and decide what to
+do. A missing file therefore returns an empty string plus an error, which distinguishes it from an
+existing empty file.
+
+The two multi-value results travel through hidden pointers (`WayStrErr` is `{ value, err }`,
+`WayStrBool` is `{ value, ok }`), because neither System V nor Win64 returns a multi-word aggregate the
+same way. The compiler declares these entry points with a leading `ptr sret(...)` and loads the result,
+keeping the C boundary pointer-only.
+
 ## Object layout
 
 Every managed allocation begins with a 32-byte header followed by the payload; generated code and the

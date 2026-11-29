@@ -400,11 +400,34 @@ there is no unwrapping, cause chain or stack trace yet.
 | `os` | `exit` | `(int)` |
 | | `getenv` | `(string) -> string` |
 | | `args` | `() -> []string` |
+| | `read_file` | `(string) -> (string, error)` |
+| | `write_file` | `(string, string) -> error` |
+| | `read_line` | `() -> (string, bool)` |
 | `time` | `now` | `() -> int` (milliseconds since the Unix epoch) |
 | | `sleep` | `(int)` (milliseconds) |
 
 `os.args()` returns the program arguments after the executable name. `os.getenv` returns the empty
 string for an unset variable.
+
+`os.read_file(path)` returns the file's bytes as a string. On failure it returns the empty string and
+a non-nil error, so the two-result form is the only one that distinguishes an empty file from a
+missing one. `os.write_file(path, data)` writes the string's bytes and returns nil on success or an
+error otherwise; it never truncates silently and never aborts the program. `os.read_line()` reads one
+line from standard input without the trailing newline, returning `("", false)` at end of input:
+
+```way
+import "os"
+
+func main():
+    text, err := os.read_file("input.txt")
+    if err != nil:
+        println(f"could not read input.txt: {err}")
+        return
+    os.write_file("copy.txt", text)
+```
+
+Both functions use binary mode, so bytes round-trip unchanged on every platform, and paths are
+passed to the C library unchanged.
 
 See [std/README.md](../std/README.md) for how these are implemented and how to add one.
 

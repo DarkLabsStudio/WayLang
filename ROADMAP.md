@@ -40,6 +40,8 @@ diagnostic, never be silently ignored.
 - [x] Conservative root scanning of the native stack, saved registers and registered globals.
 - [x] Strings, slices, open-addressing maps with tombstones, dynamic `any` values and errors.
 - [x] Builtins for printing, bounds checks, `os`, `time`, `math` and `strings`.
+- [x] File and standard-input I/O: `os.read_file`, `os.write_file` and `os.read_line` return errors as
+      values, so a missing file or an unwritable path is something a program can handle.
 
 ### Tooling
 
@@ -76,8 +78,8 @@ These are the highest-value gaps; each is self-contained enough to land independ
   modules need a manifest format beyond `way.mod`, path resolution, caching and version selection.
 - **Generics.** Type parameters for functions, structs and interfaces, with monomorphization in the
   backend or a boxed uniform representation.
-- **Standard library growth.** File I/O, formatting beyond f-strings, sorting, more `strings` and
-  `math` functions, and a `bytes`-style API.
+- **Standard library growth.** Formatting beyond f-strings, sorting, more `strings` and `math`
+  functions, file deletion, and a `bytes`-style API.
 - **Optimization passes.** The pipeline currently relies on `clang -O2` over straightforward IR.
   Inlining decisions, escape analysis and fewer allocas would reduce both code size and GC pressure.
 - **Better debug information.** Emitting DWARF line tables that map machine code back to `.way`

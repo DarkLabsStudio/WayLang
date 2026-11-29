@@ -323,7 +323,7 @@ Builtins: `print`, `println`, `len`, `range`, `type`, `error`, `append`.
 | --- | --- |
 | `strings` | `upper`, `lower`, `trim`, `contains`, `has_prefix`, `has_suffix`, `index`, `replace`, `repeat` |
 | `math` | `sqrt`, `pow`, `floor`, `ceil`, `round`, `abs`, `min`, `max` |
-| `os` | `exit`, `getenv`, `args` |
+| `os` | `exit`, `getenv`, `args`, `read_file`, `write_file`, `read_line` |
 | `time` | `now` (milliseconds since the epoch), `sleep` |
 
 ## Memory management
@@ -401,8 +401,9 @@ $ ./way test tests     # compile and run the end-to-end programs
 default parameters, `defer`, anonymous functions, errors and `any`. `tests/closures_test.way` covers
 closures that capture and mutate outer variables, including nested captures, captured struct fields
 and closures created in a loop. `tests/append_test.way` covers nil slices, repeated growth, header
-aliasing, string, struct, closure and `any` elements. `tests/gc_test.way` stresses the collector with
-a low threshold.
+aliasing, string, struct, closure and `any` elements. `tests/io_test.way` round-trips files, checks
+the error results for missing files and unwritable paths, and exercises standard input.
+`tests/gc_test.way` stresses the collector with a low threshold.
 
 ## Limitations
 
