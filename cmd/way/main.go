@@ -249,6 +249,9 @@ func cmdBuild(args []string) error {
 	}
 	if out == "" {
 		out = exeName(path)
+	} else if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(out), ".exe") {
+		// The toolchain appends .exe, so report the file it really writes.
+		out += ".exe"
 	}
 	if wantIR && emitPath == "" {
 		emitPath = strings.TrimSuffix(out, filepath.Ext(out)) + ".ll"

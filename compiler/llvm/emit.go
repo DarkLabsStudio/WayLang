@@ -675,6 +675,16 @@ func (e *emitter) emitCall(i *ir.Call) error {
 	if _, ok := boxRuntimeFuncs[i.Callee]; ok && i.Indirect.IsZero() {
 		return e.emitBoxCall(i, ret)
 	}
+	// Slices are aggregates too, so a runtime function returning one fills a
+	// caller-provided slot instead of returning in registers.
+	if i.Callee == "way_os_args" && ret == "%way.slice" && i.Indirect.IsZero() {
+		out := i.Result.Name + ".out"
+		fmt.Fprintf(&e.body, "  %%%s = alloca %%way.slice\n", out)
+		e.need(i.Callee, []string{"ptr sret(%way.slice)"}, "void")
+		fmt.Fprintf(&e.body, "  call void @%s(ptr sret(%%way.slice) %%%s)\n", i.Callee, out)
+		fmt.Fprintf(&e.body, "  %%%s = load %%way.slice, ptr %%%s\n", i.Result.Name, out)
+		return nil
+	}
 	args := make([]string, len(i.Args))
 	argTypes := make([]string, len(i.Args))
 	for k, a := range i.Args {
