@@ -1,0 +1,254 @@
+# The WayLang runtime
+
+The runtime is a small C library linked into every WayLang executable. It provides allocation, the
+garbage collector, strings, slices, maps, dynamic `any` values, errors, printing and the operating
+system, time and math functions. It is plain C11 with no external dependencies beyond the C library
+and, on Windows, the Win32 API.
+
+Generated code and the runtime agree on the declarations in `runtime/runtime.h`. The compiler emits
+calls to these symbols; nothing else links them together.
+
+## Entry point
+
+The C `main` in `runtime/builtins/app.c` is the process entry point:
+
+```c
+int main(int argc, char **argv) {
+  way_rt_init(argc, argv);
+  way_user_main();      // emitted by the compiler for the user's func main()
+  fflush(stdout);
+  return 0;
+}
+```
+
+`way_rt_init` records the stack base used by the collector, saves `argc`/`argv` for `os.args`, and
+reads `WAY_GC_THRESHOLD_BYTES`. The compiler lowers user code into `way_user_main`; a WayLang `main`
+never sees process arguments directly, which is why `os.args()` exists.
+
+`os.exit(code)` flushes and terminates the process. `way_fatal` prints `runtime error: ...` to stderr
+and exits with status 1; it is used for out-of-memory conditions, bounds violations, nil maps and
+other unrecoverable faults.
+
+## Object layout
+
+Every managed allocation begins with a 32-byte header followed by the payload; generated code and the
+runtime only ever see the payload pointer.
+
+| Offset | Field | Type | Meaning |
+| --- | --- | --- | --- |
+| 0 | `magic` | `uint64_t` | `0x5741594F424A3031` ("WAYOBJ01") |
+| 8 | `mark` | `uint32_t` | collector mark bit |
+| 12 | `kind` | `uint32_t` | dynamic kind tag |
+| 16 | `size` | `int64_t` | payload size in bytes |
+| 24 | `ti` | `WayTypeInfo *` | runtime type information, or null |
+
+`way_obj_of(payload)` subtracts the header size; `way_payload_of(obj)` adds it. Payloads are zeroed
+on allocation.
+
+### Kinds
+
+| Value | Kind | Produced by |
+| --- | --- | --- |
+| 1 | `int` | boxed integer |
+| 2 | `float` | boxed float |
+| 3 | `bool` | boxed boolean |
+| 4 | `string` | string allocation |
+| 5 | `struct` | boxed struct, `any` holding a struct |
+| 6 | `slice` | sequence allocation, map storage arrays |
+| 7 | `map` | map object |
+| 8 | `error` | `error("...")` |
+| 9 | `func` | boxed function value |
+| 10 | `iface` | interface value |
+
+These numbers are shared with the backend and with `type(x)`.
+
+## Allocation
+
+`way_alloc(payload_size, kind, ti)` mallocs the header and payload, initializes the header, zeroes the
+payload, adds the object to a growable object table and to a hash set of payload pointers, and adds
+its payload bytes to the live-byte counter. Allocation never triggers a collection; that is the
+collector's job at a safepoint.
+
+- `way_box_new(size, ti)` allocates using the kind from the type information.
+- `way_seq_alloc(count, elem_size)` allocates a zeroed array of elements, kind `slice`; count `<= 0`
+  returns null.
+- `way_box_assert(data, actual, expected)` validates that a box holds the requested concrete type and
+  aborts otherwise.
+
+The pointer set is what makes conservative scanning safe: the collector only treats a word as a
+reference when it exactly matches the payload pointer of a tracked allocation.
+
+## Garbage collector
+
+The collector is mark-and-sweep with a precise safepoint and conservative tracing.
+
+### Safepoints
+
+The compiler emits `way_gc_safepoint()` at statement boundaries. That is the only point at which a
+collection may start:
+
+```c
+void way_gc_safepoint(void) {
+  if (gc_pending && heap_bytes > next_gc) {
+    way_gc_collect();
+  }
+}
+```
+
+The invariant that makes this sound: at a statement boundary every live reference is reachable from a
+stack slot, a registered global, or a reachable heap object. Values are not kept only in registers
+across a statement.
+
+### Roots
+
+`way_gc_mark_roots` marks from three sources:
+
+1. **Saved registers.** `setjmp` copies the callee-saved register set into a local `jmp_buf`, which is
+   scanned word by word.
+2. **The native stack.** Everything between the current frame and the stack base recorded by
+   `way_rt_init` is scanned.
+3. **Registered globals.** The compiler calls `way_register_global(&g)` during startup for every
+   package-level variable, and each registered address is dereferenced and checked.
+
+### Tracing
+
+Marked objects are pushed on an explicit mark stack and drained iteratively, so deep object graphs do
+not recurse. For each object the collector scans its payload conservatively, word-aligned, looking for
+pointers into the set of tracked payloads. Strings and errors are skipped because their payloads hold
+no references.
+
+Conservative heap scanning means the collector does not need per-type field maps: a struct with a
+`string` and a slice keeps both alive because their pointers are in the payload. The cost is that a
+word that happens to equal a live payload address keeps that object alive; this is the standard
+trade-off for a non-moving collector without stack maps.
+
+### Sweep
+
+After marking, `way_mem_sweep` walks the object table once: marked objects are kept and their mark
+bit is cleared, unmarked objects are freed and their magic is cleared. The pointer set is rebuilt from
+the survivors, and dead addresses cannot linger in it.
+
+The next threshold is `max(2 * live_bytes, 1 MiB)`. `WAY_GC_THRESHOLD_BYTES` overrides the initial
+threshold; values at or below 1024 are ignored. Setting it low (for example `4096`) forces frequent
+collections and is how the test suite stresses the collector:
+
+```console
+$ WAY_GC_THRESHOLD_BYTES=4096 ./way run tests/gc_test.way
+```
+
+`way_gc_collection_count()` and `way_gc_live_bytes()` expose collector statistics to runtime code and
+to tests.
+
+### Properties and limits
+
+- Objects never move, so references remain valid and cycles are collected without pointer fixups.
+- Collection is stop-the-world and single-threaded.
+- There is no generational or incremental mode; the collector is simple by design.
+- Because scanning is conservative, a spurious integer that aliases a payload address can delay a
+  collection, but it cannot corrupt memory.
+
+## Strings
+
+A string payload is `{ int64_t len; char bytes[]; }`. The bytes are UTF-8 and are followed by a NUL so
+they can be handed to C functions without copying. `len` is the byte length, not the rune count;
+rune-aware helpers (`way_str_rune_len`, `way_str_rune_at`) exist for iteration.
+
+Operations include creation from C strings and bytes, length, concatenation, comparison, equality,
+byte indexing, substring, rune access, conversions to and from `int`, `float`, `bool`, `byte` and
+`rune`, and the `strings` package functions in `runtime/builtins/strings.c`.
+
+## Slices
+
+A slice is a value `{ void *data; int64_t len; int64_t cap; }`. `data` points at a GC-managed array
+created by `way_seq_alloc`, `len` is the number of elements in use and `cap` the allocated capacity.
+Slices are passed and returned by value; assignment copies the three words, not the elements. Bounds
+checks are emitted by the compiler and call `way_bounds_check` on failure.
+
+## Dynamic values
+
+`any` and interfaces are represented as:
+
+```c
+typedef struct { void *data; WayTypeInfo *ti; } WayAny;
+```
+
+`data` points at a managed cell holding the concrete value (or at the value itself for heap-backed
+kinds such as strings), and `ti` describes it:
+
+```c
+typedef struct WayTypeInfo {
+  const void *name;   // a WayLang string object
+  int64_t kind;       // one of the kind tags above
+  int64_t nslots;     // program-wide interface slot count
+  void **methods;     // vtable, or null
+} WayTypeInfo;
+```
+
+Primitive type information is static in `runtime/dynamic/dynamic.c`; struct and interface type
+information and vtables are emitted by the compiler and passed to boxing calls. `types[].name` points
+at a payload laid out like a string, so `type(x)` can return it directly.
+
+`runtime/dynamic/dynamic.c` implements arithmetic, negation, equality and ordering for boxed values.
+The operations dispatch on the dynamic kind, promote integers to floats where a float is involved, and
+report incompatible operands as runtime errors. `way_any_to_string` renders any boxed value for
+printing and f-strings.
+
+Constructing an error uses `way_error_new(message)`. Errors are managed objects of kind `error` and
+compare equal to `nil` when absent.
+
+## Maps
+
+A map is a managed object of kind `map` containing:
+
+```c
+struct WayMap {
+  int64_t ksize, vsize;
+  uint64_t (*hash)(const void *);
+  bool (*eq)(const void *, const void *);
+  int64_t count, cap, used;
+  unsigned char *state;   // 0 empty, 1 full, 2 tombstone
+  void *keys, *vals;      // GC-managed byte arrays
+};
+```
+
+- Collisions use linear probing.
+- Growth happens when `used` exceeds three quarters of `cap`; the table doubles and rehashes full
+  slots, dropping tombstones.
+- `keys` and `vals` are managed arrays of `ksize`/`vsize` bytes per slot, so the conservative collector
+  keeps strings and aggregates stored in the map alive.
+- Keys and values are copied by value (`memcpy`) into the table.
+- Hashing is selected by the compiler: FNV-1a plus a 64-bit finalizer for strings, a 64-bit mix for
+  integers, and two constants for booleans.
+
+Deletion is implemented at the table level (tombstones are handled by lookup and insertion) but is not
+exposed in the language yet.
+
+## Builtins and standard library
+
+| File | Contents |
+| --- | --- |
+| `runtime/builtins/app.c` | entry point, `way_fatal`, `os`, `time`, `math` |
+| `runtime/builtins/strings.c` | string construction, conversion and the `strings` package |
+| `runtime/builtins/collections.c` | maps, hashing, equality |
+| `runtime/dynamic/dynamic.c` | boxing, dynamic operators, type names, errors |
+| `runtime/memory/memory.c` | allocation, object table, roots, safepoints, startup |
+| `runtime/gc/gc.c` | mark and sweep |
+| `runtime/scheduler/scheduler.c` | placeholder; there is no concurrency yet |
+
+The mapping from WayLang function to C symbol lives in `compiler/semantic/std.go`, not in the runtime.
+Adding a standard library function means:
+
+1. implement it in the appropriate C file and declare it in `runtime/runtime.h`;
+2. add a `types.Func` signature and runtime symbol to `compiler/semantic/std.go`;
+3. if it returns or takes an aggregate by value, make sure the emitter's ABI handling matches;
+4. add a test program under `tests/`.
+
+Builtins (`print`, `println`, `len`, `range`, `type`, `error`) are not ordinary functions: semantic
+analysis records them as `CallBuiltin` and lowering emits specialized IR rather than a library call.
+
+## Portability
+
+The runtime is C11. `runtime/builtins/app.c` isolates the platform differences for time and sleeping
+behind `_WIN32`; everything else uses the standard library. The collector uses `setjmp` for register
+capture, which is portable across the toolchains WayLang supports. There is no assembly and no
+platform-specific stack unwinding.

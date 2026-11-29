@@ -328,6 +328,17 @@ collector:
 $ WAY_GC_THRESHOLD_BYTES=4096 ./way run tests/gc_test.way
 ```
 
+## Documentation
+
+- [docs/language.md](docs/language.md) — the language reference: types, declarations, statements,
+  operators, builtins and current restrictions.
+- [docs/compiler.md](docs/compiler.md) — the pipeline, the IR, the LLVM backend, calling conventions
+  and how to add a feature.
+- [docs/runtime.md](docs/runtime.md) — object layout, the garbage collector, strings, maps and
+  dynamic values.
+- [std/README.md](std/README.md) — the standard library, its signatures and how to extend it.
+- [ROADMAP.md](ROADMAP.md) — what is finished, what comes next and what is out of scope.
+
 ## Project layout
 
 ```
