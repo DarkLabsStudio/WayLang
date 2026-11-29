@@ -82,11 +82,11 @@ These are part of the language rather than an import:
 
 | Builtin | Signature | Notes |
 | --- | --- | --- |
-| `print` | `print(value...)` | no trailing newline |
-| `println` | `println(value...)` | trailing newline |
+| `print` | `print(value...)` | space-separated arguments, no trailing newline |
+| `println` | `println(value...)` | space-separated arguments, trailing newline |
 | `len` | `len(x) -> int` | bytes for strings, element count for arrays, slices and maps |
 | `range` | `range(n)` | yields `0 .. n-1` |
-| `type` | `type(x) -> string` | dynamic type name |
+| `type` | `type(x) -> string` | static type name; dynamic type name for `any` and interfaces |
 | `error` | `error(msg: string) -> error` | creates an error value |
 
 ## How a library function is implemented

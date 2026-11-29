@@ -17,8 +17,7 @@ import "math"
 
 `package main` is required. Imports name standard packages and become available under their base
 name; `strings.upper` calls the function `upper` in package `strings`. Aliasing is not supported yet.
-Every import must be used or named in a call; `way mod tidy` validates that each import resolves to a
-standard package.
+`way mod tidy` validates that each import resolves to a standard package.
 
 ### Lexical rules
 
@@ -324,11 +323,11 @@ there is no unwrapping, cause chain or stack trace yet.
 
 | Builtin | Signature | Notes |
 | --- | --- | --- |
-| `print` | `print(value...)` | writes without a trailing newline |
-| `println` | `println(value...)` | writes with a trailing newline |
+| `print` | `print(value...)` | writes arguments separated by spaces, without a trailing newline |
+| `println` | `println(value...)` | writes arguments separated by spaces, with a trailing newline |
 | `len` | `len(x) -> int` | byte length of a string, element count of an array, slice or map |
 | `range` | `range(n) -> range` | yields `0 .. n-1` |
-| `type` | `type(x) -> string` | dynamic type name of a boxed `any` value |
+| `type` | `type(x) -> string` | static type name, or the dynamic type name for `any` and interfaces |
 | `error` | `error(msg: string) -> error` | creates an error value |
 
 ## Standard library
