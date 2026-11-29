@@ -266,6 +266,22 @@ println(f"Hello, {name}! {1 + 2}")
 `strings` provides `upper`, `lower`, `trim`, `contains`, `has_prefix`, `has_suffix`, `index`,
 `replace` and `repeat`.
 
+### Slices and `append`
+
+A slice is a `{data, len, cap}` header pointing at a collected backing array. `append` returns a
+new header with one or more values added, growing the array (capacity doubles) when it is full:
+
+```way
+xs: []int = nil
+for i in range(5):
+    xs = append(xs, i * i)
+println(f"{len(xs)} values: {xs}")
+```
+
+Because the header is a value, the result must be assigned: `append(xs, 1)` alone leaves `xs`
+unchanged. Slices that share a backing array see appends made in place, but each keeps its own
+length.
+
 ### Errors and `nil`
 
 Functions can return `error` alongside a value. `error("message")` creates an error and `nil` is the
@@ -301,7 +317,7 @@ func main():
 
 ### Builtins and standard library
 
-Builtins: `print`, `println`, `len`, `range`, `type`, `error`.
+Builtins: `print`, `println`, `len`, `range`, `type`, `error`, `append`.
 
 | Package | Functions |
 | --- | --- |
@@ -384,7 +400,9 @@ $ ./way test tests     # compile and run the end-to-end programs
 `tests/features_test.way` exercises structs, interfaces, maps, slices, f-strings, multiple returns,
 default parameters, `defer`, anonymous functions, errors and `any`. `tests/closures_test.way` covers
 closures that capture and mutate outer variables, including nested captures, captured struct fields
-and closures created in a loop. `tests/gc_test.way` stresses the collector with a low threshold.
+and closures created in a loop. `tests/append_test.way` covers nil slices, repeated growth, header
+aliasing, string, struct, closure and `any` elements. `tests/gc_test.way` stresses the collector with
+a low threshold.
 
 ## Limitations
 

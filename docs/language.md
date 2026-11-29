@@ -318,6 +318,29 @@ nothing: []int = nil
 A bracketed literal without a size is a slice; with a size it is an array. Map literals list
 `key: value` pairs. An empty `{}` is not a valid map literal.
 
+### Slices and `append`
+
+A slice value is a three-word header `{data, len, cap}`; assignment copies the header, not the
+elements. `append` takes a slice and one or more values and returns a new header with those values
+appended:
+
+```way
+xs: []int = nil
+xs = append(xs, 1)
+xs = append(xs, 2, 3)
+println(len(xs))   # 3
+```
+
+- The result must be assigned; `append(xs, 1)` on its own leaves `xs` unchanged.
+- A nil slice is a valid receiver and grows into a new array.
+- When `len` has reached `cap`, the backing array is reallocated with twice the capacity and the
+existing elements are copied. Appending never mutates the input header.
+- Copies that share a backing array observe appends made in place, but each keeps its own length;
+  a reallocation makes the arrays independent.
+- Elements are copied by value. A struct, `any` or nested slice element is copied as a whole.
+- There is no spread form: `append(xs, ys)` appends `ys` as a single element and is rejected unless
+  the element type is itself `[]T`.
+
 ### F-strings
 
 ```way
@@ -351,6 +374,7 @@ there is no unwrapping, cause chain or stack trace yet.
 | `range` | `range(n) -> range` | yields `0 .. n-1` |
 | `type` | `type(x) -> string` | static type name, or the dynamic type name for `any` and interfaces |
 | `error` | `error(msg: string) -> error` | creates an error value |
+| `append` | `append(slice, value...) -> slice` | returns a new header with the values appended; grows the backing array when full |
 
 ## Standard library
 

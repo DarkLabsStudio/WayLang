@@ -164,6 +164,14 @@ created by `way_seq_alloc`, `len` is the number of elements in use and `cap` the
 Slices are passed and returned by value; assignment copies the three words, not the elements. Bounds
 checks are emitted by the compiler and call `way_bounds_check` on failure.
 
+`way_slice_append` grows a slice by one element. It receives the old header's words separately (so
+no aggregate crosses the C ABI by value), writes the new header through an out pointer, and copies
+the element with `memcpy`. When `len` has reached `cap` it allocates a new `way_seq_alloc` array of
+twice the capacity (four elements for an empty slice), copies the live elements, and appends into
+the new array. The old array is left untouched, so any slice still pointing at it keeps working;
+because allocation never triggers a collection and the collector scans the native stack, the new
+array is already reachable when a safepoint can next run.
+
 ## Closures
 
 A function value is a pointer to a two-word record `{ void *fn; void *env; }`. Records for function
@@ -244,7 +252,7 @@ exposed in the language yet.
 | --- | --- |
 | `runtime/builtins/app.c` | entry point, `way_fatal`, `os`, `time`, `math` |
 | `runtime/builtins/strings.c` | string construction, conversion and the `strings` package |
-| `runtime/builtins/collections.c` | maps, hashing, equality |
+| `runtime/builtins/collections.c` | maps, hashing, equality, slice growth |
 | `runtime/dynamic/dynamic.c` | boxing, dynamic operators, type names, errors |
 | `runtime/memory/memory.c` | allocation, object table, roots, safepoints, startup |
 | `runtime/gc/gc.c` | mark and sweep |

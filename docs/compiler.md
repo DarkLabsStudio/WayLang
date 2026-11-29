@@ -121,7 +121,7 @@ Instruction set:
 | Storage | `Alloca`, `Load`, `Store`, `FieldAddr`, `ElemAddr`, `GlobalAddr`, `FuncAddr` |
 | Computation | `Arith`, `Compare`, `Convert` |
 | Calls | `Call` (direct or indirect), `IfaceCall` |
-| Aggregates | `Extract`, `MakeSlice`, `MakeStruct`, `Box`, `Unbox`, `SeqAlloc`, `MapNew` |
+| Aggregates | `Extract`, `MakeSlice`, `AppendSlice`, `MakeStruct`, `Box`, `Unbox`, `SeqAlloc`, `MapNew` |
 | Control | `Ret`, `Jump`, `Branch` |
 
 Lowering (`compiler/ir/lower.go`) walks statements and builds blocks. It is responsible for:
@@ -133,6 +133,9 @@ Lowering (`compiler/ir/lower.go`) walks statements and builds blocks. It is resp
 - multiple results as tuples, unpacked at the assignment site;
 - `defer` as a queue of calls replayed before every return;
 - boxing values assigned to `any` or to an interface, including method receivers;
+- `append`: each appended value is materialised in a stack slot (after element coercion, so a
+  literal adopts a float or `any` element type), then an `AppendSlice` instruction passes the slice
+  header, a pointer to that slot and the element type to the runtime;
 - GC safepoints at statement boundaries;
 - closures: a captured variable is allocated as a one-element heap cell instead of a stack slot, a
   function literal allocates an environment array of pointers to those cells and a `{ fn, env }`
@@ -176,7 +179,12 @@ the C compiler passes and returns aggregates larger than eight bytes indirectly,
 - `%way.box` values passed to dynamic runtime helpers (`way_any_add`, `way_any_eq`, ...) are declared
   as `ptr byval(%way.box)`;
 - dynamic helpers that return a box use `ptr sret(%way.box)` and the caller loads the result;
-- `way_os_args`, which returns a slice, is declared `ptr sret(%way.slice)`.
+- `way_os_args`, which returns a slice, is declared `ptr sret(%way.slice)`;
+- `way_slice_append` takes the destination header as a hidden first pointer and otherwise only
+  pointers and integers, so no aggregate crosses the C boundary by value:
+  `void way_slice_append(WaySlice *out, void *data, int64_t len, int64_t cap, const void *elem, int64_t elem_size)`.
+  The emitter fills `elem_size` from its type-size helper, which uses a constant `getelementptr`
+  expression for aggregates so struct, array and slice elements are copied at their real size.
 
 Between generated WayLang functions, `%way.box` values are passed by value, since both sides are
 emitted by the same backend and the convention is self-consistent. Keeping the runtime-facing

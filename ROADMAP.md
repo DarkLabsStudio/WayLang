@@ -26,6 +26,8 @@ diagnostic, never be silently ignored.
 
 - [x] Typed, block-structured IR with explicit allocas, loads, stores, calls and control flow.
 - [x] Lowering of structs, interfaces, slices, arrays, maps, methods, multiple results and `defer`.
+- [x] Slice growth with `append`: the runtime doubles the backing array when it is full and the
+      compiler passes the element size, so any element type works, including structs and `any`.
 - [x] Closures: captured variables live in heap cells, each closure is a `{ fn, env }` record, and
       anonymous functions receive their environment as a hidden trailing argument.
 - [x] Textual LLVM IR emission with opaque pointers, named struct types, type information and vtables.
