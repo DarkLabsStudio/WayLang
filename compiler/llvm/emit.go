@@ -82,6 +82,13 @@ func (e *emitter) run() (string, error) {
 		fmt.Fprintf(&head, "@%s = global %s zeroinitializer\n", g.Symbol, lt)
 	}
 
+	// Function values are closure records { fn, env }; a named function used as
+	// a value gets a static record with no environment.
+	for _, c := range e.mod.Closures {
+		fmt.Fprintf(&head, "@%s = private unnamed_addr constant { ptr, ptr } { ptr @%s, ptr null }\n",
+			c.Symbol, c.Func)
+	}
+
 	for _, fn := range e.mod.Funcs {
 		if err := e.emitFunc(fn); err != nil {
 			return "", err
@@ -288,11 +295,17 @@ func (e *emitter) emitInst(i ir.Inst) error {
 		if err != nil {
 			return err
 		}
+		if i.Result.Addr {
+			t = "ptr"
+		}
 		fmt.Fprintf(&e.body, "  %%%s = load %s, ptr %s\n", i.Result.Name, t, e.val(i.Ptr))
 	case *ir.Store:
 		t, err := e.typ(i.Val.Ty)
 		if err != nil {
 			return err
+		}
+		if i.Val.Addr {
+			t = "ptr"
 		}
 		fmt.Fprintf(&e.body, "  store %s %s, ptr %s\n", t, e.val(i.Val), e.val(i.Ptr))
 	case *ir.FieldAddr:
@@ -700,7 +713,17 @@ func (e *emitter) emitCall(i *ir.Call) error {
 	}
 	callee := "@" + i.Callee
 	if !i.Indirect.IsZero() {
-		callee = e.val(i.Indirect)
+		// A function value is a closure record { fn, env }: call the function
+		// pointer and pass the captured environment as the trailing argument.
+		n := i.Result.Name
+		clos := e.val(i.Indirect)
+		fmt.Fprintf(&e.body, "  %%%s.clos = getelementptr inbounds { ptr, ptr }, ptr %s, i32 0, i32 0\n", n, clos)
+		fmt.Fprintf(&e.body, "  %%%s.fn = load ptr, ptr %%%s.clos\n", n, n)
+		fmt.Fprintf(&e.body, "  %%%s.envp = getelementptr inbounds { ptr, ptr }, ptr %s, i32 0, i32 1\n", n, clos)
+		fmt.Fprintf(&e.body, "  %%%s.env = load ptr, ptr %%%s.envp\n", n, n)
+		args = append(args, fmt.Sprintf("ptr %%%s.env", n))
+		argTypes = append(argTypes, "ptr")
+		callee = "%" + n + ".fn"
 	} else if !e.defined(i.Callee) {
 		e.need(i.Callee, argTypes, ret)
 	}
@@ -845,7 +868,7 @@ func (e *emitter) val(v ir.Value) string {
 	switch v.Kind {
 	case ir.ValueTemp:
 		return "%" + v.Name
-	case ir.ValueFunc, ir.ValueGlobal:
+	case ir.ValueFunc, ir.ValueClosure, ir.ValueGlobal:
 		return "@" + v.Name
 	case ir.ValueInt:
 		return strconv.FormatInt(v.I, 10)

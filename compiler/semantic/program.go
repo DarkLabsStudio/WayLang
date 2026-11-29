@@ -45,6 +45,10 @@ type Symbol struct {
 	// Owner is the function that declares a local or parameter (nil for
 	// package-level symbols).
 	Owner *FuncInfo
+	// Captured marks a local or parameter that an anonymous function reads or
+	// writes; lowering keeps such variables in heap cells so the closure and
+	// its creator share one storage location.
+	Captured bool
 	// ParamIndex is the parameter position, or -1 for non-parameters.
 	ParamIndex int
 	// IsReceiver marks a method receiver parameter.
@@ -69,6 +73,14 @@ type FuncInfo struct {
 	ParamSyms []*Symbol
 	// RecvSym is the receiver's symbol for methods.
 	RecvSym *Symbol
+	// Anonymous marks a function created from a function literal. Anonymous
+	// functions take a hidden trailing environment argument.
+	Anonymous bool
+	// Captures lists the outer variables this function needs, in a stable
+	// order shared by the closure's creation site and its body: every
+	// captured variable is a heap cell, and the environment is an array of
+	// pointers to those cells.
+	Captures []*Symbol
 }
 
 // ParamSymbols maps a declaration's parameter idents to their symbols, used by

@@ -1,0 +1,92 @@
+package main
+
+import "os"
+
+// Closure tests: every failure exits with status 1 so `way test` reports FAIL.
+
+func check(name: string, got: int, want: int):
+    if got != want:
+        println(f"FAIL {name}: got {got} want {want}")
+        os.exit(1)
+    println(f"ok {name} = {got}")
+
+struct Counter:
+    n: int
+
+func make_counter(start: int) -> func() -> int:
+    n := start
+    return func() -> int:
+        n += 1
+        return n
+
+func make_pair() -> (func() -> int, func() -> int):
+    shared := 0
+    inc := func() -> int:
+        shared += 1
+        return shared
+    read := func() -> int:
+        return shared
+    return inc, read
+
+func make_nested() -> func() -> int:
+    base := 100
+    middle := func() -> func() -> int:
+        return func() -> int:
+            base += 10
+            return base
+    return middle()
+
+func apply_twice(f: func(int) -> int, x: int) -> int:
+    return f(f(x))
+
+func triple(x: int) -> int:
+    return x * 3
+
+func main():
+    counter := make_counter(10)
+    check("counter first", counter(), 11)
+    check("counter second", counter(), 12)
+
+    other := make_counter(0)
+    check("independent counter", other(), 1)
+    check("counter unaffected", counter(), 13)
+
+    inc, read := make_pair()
+    check("pair inc", inc(), 1)
+    check("pair read", read(), 1)
+    check("pair inc again", inc(), 2)
+    check("pair read again", read(), 2)
+
+    check("named function value", apply_twice(triple, 2), 18)
+    plus_five := func(x: int) -> int:
+        return x + 5
+    check("closure as argument", apply_twice(plus_five, 1), 11)
+
+    point := Counter{n: 1}
+    bump := func():
+        point.n += 1
+    bump()
+    bump()
+    check("captured struct field", point.n, 3)
+
+    nested := make_nested()
+    check("nested capture first", nested(), 110)
+    check("nested capture second", nested(), 120)
+
+    prefix := "n="
+    describe := func(v: int) -> string:
+        return prefix + string(v)
+    if describe(4) != "n=4":
+        println(f"FAIL captured string: {describe(4)}")
+        os.exit(1)
+    println(f"ok captured string = {describe(4)}")
+
+    total := 0
+    i := 0
+    while i < 1000:
+        msg := f"row-{i}"
+        size := func() -> int:
+            return len(msg)
+        total += size()
+        i += 1
+    check("closure churn", total, 6890)

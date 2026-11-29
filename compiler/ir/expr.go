@@ -59,7 +59,7 @@ func (fl *fnLower) eval(e ast.Expr) Value {
 			fl.fail(e.Pos(), "anonymous function was not lowered")
 			return zeroValue(types.AnyT)
 		}
-		return Value{Kind: ValueFunc, Name: info.Symbol, Ty: info.Sig}
+		return fl.closureValue(e, info)
 	}
 	fl.fail(e.Pos(), "unsupported expression")
 	return zeroValue(fl.l.prog.TypeOf(e))
@@ -91,7 +91,7 @@ func (fl *fnLower) identValue(e *ast.Ident) Value {
 		if sym.Func == nil {
 			return zeroValue(sym.Type)
 		}
-		return Value{Kind: ValueFunc, Name: sym.Func.Symbol, Ty: sym.Func.Sig}
+		return fl.l.closureFor(sym.Func)
 	}
 	if slot, ok := fl.vars[sym]; ok {
 		if slot.Addr {
@@ -1013,7 +1013,7 @@ func (fl *fnLower) mapLoop(s *ast.ForInStmt, syms []*semantic.Symbol, m Value, m
 func (fl *fnLower) allocSymSlots(syms []*semantic.Symbol) []Value {
 	slots := make([]Value, len(syms))
 	for i, sym := range syms {
-		slot := fl.b.Alloca(sym.Type)
+		slot := fl.allocSlot(sym, sym.Type)
 		fl.b.Store(slot, zeroValue(sym.Type))
 		fl.vars[sym] = slot
 		slots[i] = slot

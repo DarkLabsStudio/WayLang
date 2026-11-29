@@ -23,6 +23,9 @@ const (
 	ValueInvalid ValueKind = iota
 	ValueTemp
 	ValueFunc
+	// ValueClosure is the address of a static closure record for a named
+	// function used as a value.
+	ValueClosure
 	ValueGlobal
 	ValueInt
 	ValueFloat
@@ -57,7 +60,7 @@ func (v Value) String() string {
 			return "%" + v.Name
 		}
 		return "%" + v.Name
-	case ValueFunc, ValueGlobal:
+	case ValueFunc, ValueClosure, ValueGlobal:
 		return "@" + v.Name
 	case ValueInt:
 		return fmt.Sprintf("%d", v.I)
@@ -295,11 +298,19 @@ type Global struct {
 	Ty     types.Type
 }
 
+// ClosureGlobal is a static closure record for a named function used as a
+// value: { function pointer, null environment }.
+type ClosureGlobal struct {
+	Symbol string
+	Func   string
+}
+
 // Module is a lowered program.
 type Module struct {
-	Name    string
-	Funcs   []*Function
-	Globals []*Global
+	Name     string
+	Funcs    []*Function
+	Globals  []*Global
+	Closures []*ClosureGlobal
 	// TypeInfos holds runtime type metadata for boxing and interfaces.
 	TypeInfos []*TypeInfo
 	// MethodSlots is the number of interface dispatch slots.
@@ -385,6 +396,15 @@ func (b *Builder) Alloca(t types.Type) Value {
 // Load reads a value.
 func (b *Builder) Load(ptr Value) Value {
 	res := b.Temp(ptr.Ty)
+	b.emit(&Load{Result: res, Ptr: ptr})
+	return res
+}
+
+// LoadAddr reads a pointer stored at ptr and gives it the pointee type t, so
+// the result can be loaded and stored as a t afterwards.
+func (b *Builder) LoadAddr(ptr Value, t types.Type) Value {
+	res := b.Temp(t)
+	res.Addr = true
 	b.emit(&Load{Result: res, Ptr: ptr})
 	return res
 }

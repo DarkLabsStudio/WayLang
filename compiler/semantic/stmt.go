@@ -139,6 +139,9 @@ func (a *Analyzer) lvalueType(e ast.Expr) types.Type {
 			return types.AnyT
 		}
 		a.prog.Idents[e] = sym
+		if sym.Kind == SymVar && a.currentFunc != nil && sym.Owner != nil && sym.Owner != a.currentFunc && sym.Global == nil {
+			a.capture(sym)
+		}
 		if sym.Kind != SymVar {
 			a.errHint(e.Pos(), "constants cannot be reassigned", "cannot assign to %q", e.Name)
 			return types.AnyT

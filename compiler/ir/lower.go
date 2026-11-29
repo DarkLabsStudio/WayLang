@@ -21,7 +21,7 @@ type TypeInfo struct {
 // Lower converts a checked program into IR.
 func Lower(prog *semantic.Program) (*Module, error) {
 	mod := &Module{Name: prog.Package, MethodSlots: len(prog.MethodSlots)}
-	l := &lowerer{prog: prog, mod: mod, tiSyms: map[string]string{}}
+	l := &lowerer{prog: prog, mod: mod, tiSyms: map[string]string{}, closSeen: map[string]bool{}}
 	l.initTypeInfos()
 	for _, g := range prog.Globals {
 		mod.Globals = append(mod.Globals, &Global{Symbol: g.Symbol, Ty: g.Type})
@@ -38,10 +38,11 @@ func Lower(prog *semantic.Program) (*Module, error) {
 }
 
 type lowerer struct {
-	prog    *semantic.Program
-	mod     *Module
-	tiSyms  map[string]string
-	tiOrder []*TypeInfo
+	prog     *semantic.Program
+	mod      *Module
+	tiSyms   map[string]string
+	tiOrder  []*TypeInfo
+	closSeen map[string]bool
 }
 
 // initTypeInfos registers runtime type information for primitive types.
@@ -146,6 +147,18 @@ func (l *lowerer) lowerFunc(fn *semantic.FuncInfo) error {
 	fl := &fnLower{l: l, fn: fn, f: f, vars: map[*semantic.Symbol]Value{}}
 	fl.b = NewBuilder(f)
 
+	// An anonymous function receives the environment of its captured variables
+	// as a hidden trailing pointer argument: an array of pointers to the heap
+	// cell of each captured variable.
+	var env Value
+	if fn.Anonymous {
+		env = Value{Kind: ValueTemp, Name: "env", Ty: types.IntT, Addr: true}
+		for i, sym := range fn.Captures {
+			cell := fl.b.ElemPtr(env, IntConst(int64(i)), types.IntT)
+			fl.vars[sym] = fl.b.LoadAddr(cell, sym.Type)
+		}
+	}
+
 	if fn.RecvSym != nil {
 		p := Value{Kind: ValueTemp, Name: "self", Ty: fn.RecvSym.Type, Addr: true}
 		f.Params = append(f.Params, p)
@@ -158,9 +171,18 @@ func (l *lowerer) lowerFunc(fn *semantic.FuncInfo) error {
 		}
 		p := Value{Kind: ValueTemp, Name: fmt.Sprintf("arg%d", i), Ty: pt}
 		f.Params = append(f.Params, p)
-		slot := fl.b.Alloca(pt)
+		if slot, ok := fl.vars[sym]; ok {
+			// The parameter is captured from an enclosing function, so the
+			// incoming value goes into the shared heap cell.
+			fl.b.Store(slot, p)
+			continue
+		}
+		slot := fl.allocSlot(sym, pt)
 		fl.b.Store(slot, p)
 		fl.vars[sym] = slot
+	}
+	if fn.Anonymous {
+		f.Params = append(f.Params, env)
 	}
 	f.Results = fn.Sig.Results
 
@@ -274,7 +296,7 @@ func (fl *fnLower) define(s *ast.DefineStmt) {
 	if len(s.Values) == 1 && len(syms) > 1 {
 		tup := fl.eval(s.Values[0])
 		for i, sym := range syms {
-			slot := fl.b.Alloca(sym.Type)
+			slot := fl.allocSlot(sym, sym.Type)
 			fl.b.Store(slot, fl.b.Extract(tup, i, sym.Type))
 			fl.vars[sym] = slot
 		}
@@ -287,7 +309,7 @@ func (fl *fnLower) define(s *ast.DefineStmt) {
 		} else {
 			v = zeroValue(sym.Type)
 		}
-		slot := fl.b.Alloca(sym.Type)
+		slot := fl.allocSlot(sym, sym.Type)
 		fl.b.Store(slot, v)
 		fl.vars[sym] = slot
 	}
@@ -305,7 +327,7 @@ func (fl *fnLower) varDecl(s *ast.VarDeclStmt) {
 	} else {
 		v = zeroValue(sym.Type)
 	}
-	slot := fl.b.Alloca(sym.Type)
+	slot := fl.allocSlot(sym, sym.Type)
 	fl.b.Store(slot, v)
 	fl.vars[sym] = slot
 }
@@ -664,6 +686,52 @@ func (fl *fnLower) deferStmt(s *ast.DeferStmt) {
 		return
 	}
 	fl.defers = append(fl.defers, site)
+}
+
+// --- closures -------------------------------------------------------------
+
+// allocSlot reserves storage for a local variable. Captured variables live in
+// heap cells, so a closure and the function that declares the variable share
+// one location and the cell outlives the stack frame.
+func (fl *fnLower) allocSlot(sym *semantic.Symbol, t types.Type) Value {
+	if sym != nil && sym.Captured && t != nil {
+		return fl.b.SeqAlloc(IntConst(1), t)
+	}
+	return fl.b.Alloca(t)
+}
+
+// closureValue builds the runtime closure record {fn, env} for a function
+// literal. The environment array holds one pointer per captured variable,
+// pointing at that variable's heap cell.
+func (fl *fnLower) closureValue(e *ast.FuncLit, info *semantic.FuncInfo) Value {
+	env := NilConst(types.IntT)
+	if len(info.Captures) > 0 {
+		env = fl.b.SeqAlloc(IntConst(int64(len(info.Captures))), types.IntT)
+		for i, sym := range info.Captures {
+			cell, ok := fl.vars[sym]
+			if !ok || cell.IsZero() {
+				fl.fail(e.Pos(), "internal error: captured variable %q has no storage", sym.Name)
+				continue
+			}
+			fl.b.Store(fl.b.ElemPtr(env, IntConst(int64(i)), types.IntT), cell)
+		}
+	}
+	rec := fl.b.SeqAlloc(IntConst(2), types.IntT)
+	fl.b.Store(fl.b.ElemPtr(rec, IntConst(0), types.IntT),
+		Value{Kind: ValueFunc, Name: info.Symbol, Ty: &types.Func{}})
+	fl.b.Store(fl.b.ElemPtr(rec, IntConst(1), types.IntT), env)
+	return Value{Kind: ValueTemp, Name: rec.Name, Ty: info.Sig}
+}
+
+// closureFor returns the address of the static closure record that stands for a
+// named function used as a value.
+func (l *lowerer) closureFor(fn *semantic.FuncInfo) Value {
+	sym := "way.clos." + fn.Symbol
+	if !l.closSeen[sym] {
+		l.closSeen[sym] = true
+		l.mod.Closures = append(l.mod.Closures, &ClosureGlobal{Symbol: sym, Func: fn.Symbol})
+	}
+	return Value{Kind: ValueClosure, Name: sym, Ty: fn.Sig}
 }
 
 // --- helpers --------------------------------------------------------------

@@ -101,10 +101,10 @@ func (a *Analyzer) checkIdent(e *ast.Ident) types.Type {
 	case SymBuiltin:
 		a.errf(e.Pos(), "builtin %q must be called", e.Name)
 	case SymVar:
-		// Closures may not capture outer locals.
+		// A reference from an anonymous function to a variable owned by an
+		// enclosing function makes that variable a closure capture.
 		if a.currentFunc != nil && sym.Owner != nil && sym.Owner != a.currentFunc && sym.Global == nil {
-			a.errHint(e.Pos(), "pass the value as a parameter instead",
-				"anonymous function captures local variable %q, which is not supported yet", e.Name)
+			a.capture(sym)
 		}
 	}
 	if sym.Type == nil {
@@ -415,6 +415,42 @@ func (a *Analyzer) checkMapLit(e *ast.MapLit, want types.Type) types.Type {
 	return a.annotate(e, &types.Map{Key: keyT, Elem: elemT})
 }
 
+// capture records that the innermost function references a variable owned by an
+// enclosing function. Every function between the owner and the reference must
+// carry the variable too, because each of them builds the environment of the
+// literal nested inside it.
+func (a *Analyzer) capture(sym *Symbol) {
+	if sym.Owner == nil {
+		return
+	}
+	start := -1
+	for i := len(a.fnStack) - 1; i >= 0; i-- {
+		if a.fnStack[i] == sym.Owner {
+			start = i
+			break
+		}
+	}
+	if start < 0 || start == len(a.fnStack)-1 {
+		// Either the owner is not on the stack (the variable is global or
+		// already captured) or the reference is inside the owner itself.
+		return
+	}
+	sym.Captured = true
+	for i := start + 1; i < len(a.fnStack); i++ {
+		fn := a.fnStack[i]
+		dup := false
+		for _, c := range fn.Captures {
+			if c == sym {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			fn.Captures = append(fn.Captures, sym)
+		}
+	}
+}
+
 func (a *Analyzer) checkFuncLit(e *ast.FuncLit) types.Type {
 	sig := a.buildSignature(e.Params, e.Results, true)
 	if sig == nil {
@@ -426,6 +462,8 @@ func (a *Analyzer) checkFuncLit(e *ast.FuncLit) types.Type {
 		Decl:   &ast.FuncDecl{Pos0: e.Pos(), Name: fmt.Sprintf("func%d", len(a.prog.Funcs)), Params: e.Params, Results: e.Results, Body: e.Body},
 		Sig:    sig,
 		Slot:   -1,
+
+		Anonymous: true,
 	}
 	a.prog.Funcs = append(a.prog.Funcs, info)
 	a.prog.FuncByName[info.Symbol] = info

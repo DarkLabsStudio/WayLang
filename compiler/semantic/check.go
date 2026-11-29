@@ -26,6 +26,9 @@ type Analyzer struct {
 	scope *scope
 
 	currentFunc *FuncInfo
+	// fnStack holds the functions whose bodies are being checked, outermost
+	// first, so captures can be threaded through nested literals.
+	fnStack     []*FuncInfo
 	loopDepth   int
 	switchDepth int
 
@@ -599,12 +602,14 @@ func (a *Analyzer) checkFuncBody(fn *FuncInfo) {
 	savedLoop, savedSwitch := a.loopDepth, a.switchDepth
 	a.scope = &scope{parent: savedScope, names: map[string]*Symbol{}}
 	a.currentFunc = fn
+	a.fnStack = append(a.fnStack, fn)
 	a.loopDepth = 0
 	a.switchDepth = 0
 
 	a.declareParams(fn)
 	a.checkBlock(fn.Decl.Body)
 
+	a.fnStack = a.fnStack[:len(a.fnStack)-1]
 	a.currentFunc = savedFunc
 	a.scope = savedScope
 	a.loopDepth, a.switchDepth = savedLoop, savedSwitch
