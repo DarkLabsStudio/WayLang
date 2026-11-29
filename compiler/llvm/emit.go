@@ -698,16 +698,6 @@ func (e *emitter) emitCall(i *ir.Call) error {
 	if _, ok := boxRuntimeFuncs[i.Callee]; ok && i.Indirect.IsZero() {
 		return e.emitBoxCall(i, ret)
 	}
-	// Slices are aggregates too, so a runtime function returning one fills a
-	// caller-provided slot instead of returning in registers.
-	if i.Callee == "way_os_args" && ret == "%way.slice" && i.Indirect.IsZero() {
-		out := i.Result.Name + ".out"
-		fmt.Fprintf(&e.body, "  %%%s = alloca %%way.slice\n", out)
-		e.need(i.Callee, []string{"ptr sret(%way.slice)"}, "void")
-		fmt.Fprintf(&e.body, "  call void @%s(ptr sret(%%way.slice) %%%s)\n", i.Callee, out)
-		fmt.Fprintf(&e.body, "  %%%s = load %%way.slice, ptr %%%s\n", i.Result.Name, out)
-		return nil
-	}
 	args := make([]string, len(i.Args))
 	argTypes := make([]string, len(i.Args))
 	for k, a := range i.Args {
@@ -720,6 +710,21 @@ func (e *emitter) emitCall(i *ir.Call) error {
 		}
 		argTypes[k] = t
 		args[k] = fmt.Sprintf("%s %s", t, e.val(a))
+	}
+	// A runtime function that returns an aggregate writes it through a hidden
+	// destination pointer. Neither System V nor Win64 returns a multi-word
+	// aggregate in the same place, so keeping the C boundary pointer-only is
+	// what lets slices and tuples come back from `os` helpers unchanged.
+	if i.Indirect.IsZero() && !e.defined(i.Callee) && aggregateResult(ret) {
+		lt := mustType(e, i.Ret)
+		out := i.Result.Name + ".out"
+		fmt.Fprintf(&e.body, "  %%%s = alloca %s\n", out, lt)
+		argTypes = append([]string{fmt.Sprintf("ptr sret(%s)", lt)}, argTypes...)
+		args = append([]string{fmt.Sprintf("ptr sret(%s) %%%s", lt, out)}, args...)
+		e.need(i.Callee, argTypes, "void")
+		fmt.Fprintf(&e.body, "  call void @%s(%s)\n", i.Callee, strings.Join(args, ", "))
+		fmt.Fprintf(&e.body, "  %%%s = load %s, ptr %%%s\n", i.Result.Name, lt, out)
+		return nil
 	}
 	callee := "@" + i.Callee
 	if !i.Indirect.IsZero() {
@@ -747,6 +752,12 @@ func (e *emitter) emitCall(i *ir.Call) error {
 
 // emitBoxCall calls a dynamic-value runtime function using the pointer ABI the
 // C runtime is compiled with.
+// aggregateResult reports whether an LLVM result type is a multi-word value
+// that a runtime function must return through a hidden pointer.
+func aggregateResult(lt string) bool {
+	return lt == "%way.slice" || strings.HasPrefix(lt, "{")
+}
+
 func (e *emitter) emitBoxCall(i *ir.Call, ret string) error {
 	var args, argTypes []string
 	for k, a := range i.Args {

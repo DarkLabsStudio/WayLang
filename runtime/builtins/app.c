@@ -68,6 +68,113 @@ WaySlice way_os_args(void) {
   return out;
 }
 
+// --- files and standard input ---------------------------------------------
+
+// file_error builds an error string from a prefix and a path. It is a managed
+// string, so the collector traces it like any other error.
+static void *file_error(const char *prefix, void *path) {
+  void *head = way_str_from_cstr(prefix);
+  void *tail = path != NULL ? path : way_str_from_cstr("");
+  return way_error_new(way_str_concat(head, tail));
+}
+
+void way_os_read_file(WayStrErr *out, void *path) {
+  out->value = NULL;
+  out->err = NULL;
+  const char *name = path != NULL ? way_str_bytes(path) : "";
+  FILE *f = fopen(name, "rb");
+  if (f == NULL) {
+    out->err = file_error("cannot read file: ", path);
+    return;
+  }
+  size_t cap = 4096;
+  size_t len = 0;
+  char *buf = (char *)malloc(cap);
+  if (buf == NULL) {
+    fclose(f);
+    way_fatal("out of memory reading a file");
+  }
+  for (;;) {
+    if (len == cap) {
+      char *grown = (char *)realloc(buf, cap * 2);
+      if (grown == NULL) {
+        free(buf);
+        fclose(f);
+        way_fatal("out of memory reading a file");
+      }
+      buf = grown;
+      cap *= 2;
+    }
+    size_t n = fread(buf + len, 1, cap - len, f);
+    len += n;
+    if (n == 0) {
+      break;
+    }
+  }
+  bool failed = ferror(f) != 0;
+  fclose(f);
+  if (failed) {
+    free(buf);
+    out->err = file_error("cannot read file: ", path);
+    return;
+  }
+  out->value = way_str_from_bytes(buf, (int64_t)len);
+  free(buf);
+}
+
+void *way_os_write_file(void *path, void *data) {
+  const char *name = path != NULL ? way_str_bytes(path) : "";
+  FILE *f = fopen(name, "wb");
+  if (f == NULL) {
+    return file_error("cannot write file: ", path);
+  }
+  int64_t len = way_str_len(data);
+  if (len > 0 && fwrite(way_str_bytes(data), 1, (size_t)len, f) != (size_t)len) {
+    fclose(f);
+    return file_error("cannot write file: ", path);
+  }
+  if (fclose(f) != 0) {
+    return file_error("cannot write file: ", path);
+  }
+  return NULL;
+}
+
+void way_os_read_line(WayStrBool *out) {
+  out->value = NULL;
+  out->ok = false;
+  int ch = fgetc(stdin);
+  if (ch == EOF) {
+    return;
+  }
+  size_t cap = 128;
+  size_t len = 0;
+  char *buf = (char *)malloc(cap);
+  if (buf == NULL) {
+    way_fatal("out of memory reading standard input");
+  }
+  while (ch != EOF && ch != '\n') {
+    if (len == cap) {
+      char *grown = (char *)realloc(buf, cap * 2);
+      if (grown == NULL) {
+        free(buf);
+        way_fatal("out of memory reading standard input");
+      }
+      buf = grown;
+      cap *= 2;
+    }
+    buf[len++] = (char)ch;
+    ch = fgetc(stdin);
+  }
+  // Accepted from either platform: a CRLF file read on a system that does not
+  // translate line endings still yields the line without its carriage return.
+  if (len > 0 && buf[len - 1] == '\r') {
+    len--;
+  }
+  out->value = way_str_from_bytes(buf, (int64_t)len);
+  out->ok = true;
+  free(buf);
+}
+
 // --- time -----------------------------------------------------------------
 
 int64_t way_time_now(void) {

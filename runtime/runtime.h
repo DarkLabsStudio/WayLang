@@ -149,6 +149,28 @@ int64_t way_type_id(WayAny v);
 void way_os_exit(int64_t code);
 void *way_os_getenv(void *name);
 WaySlice way_os_args(void);
+
+// File and standard-input results. Runtime functions that return more than one
+// word write it through a hidden pointer, so no aggregate crosses the C ABI by
+// value. The layouts match the compiler's tuple types: a string/error pair is
+// { ptr, ptr } and a string/bool pair is { ptr, i1 }.
+typedef struct {
+  void *value;
+  void *err;
+} WayStrErr;
+
+typedef struct {
+  void *value;
+  bool ok;
+} WayStrBool;
+
+// Reads the whole file into `out->value`, or leaves it null and sets `out->err`.
+void way_os_read_file(WayStrErr *out, void *path);
+// Writes the string's bytes to the file. Returns null on success, or an error.
+void *way_os_write_file(void *path, void *data);
+// Reads one line from standard input without its newline. `out->ok` is false at
+// end of input; `out->value` is then null.
+void way_os_read_line(WayStrBool *out);
 int way_rt_argc(void);
 char **way_rt_argv(void);
 int64_t way_time_now(void);

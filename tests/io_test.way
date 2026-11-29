@@ -1,0 +1,101 @@
+package main
+
+// File and standard-input I/O tests: every failure exits with status 1 so
+// `way test` reports FAIL. Files go to the platform temp directory, which is
+// the only writable location a test may assume.
+
+import "os"
+
+func fail(msg: string):
+    println(f"FAIL: {msg}")
+    os.exit(1)
+
+func temp_path(name: string) -> string:
+    base := os.getenv("TMPDIR")
+    if base == "":
+        base = os.getenv("TEMP")
+    if base == "":
+        base = "/tmp"
+    return base + "/waylang_io_" + name
+
+func main():
+    # A written file reads back byte for byte.
+    path := temp_path("roundtrip.txt")
+    text := "first line\nsecond line\n"
+    err := os.write_file(path, text)
+    if err != nil:
+        fail(f"write_file: {err}")
+        return
+
+    content, read_err := os.read_file(path)
+    if read_err != nil:
+        fail(f"read_file: {read_err}")
+        return
+    if content != text:
+        fail("read_file returned different content")
+        return
+    if len(content) != len(text):
+        fail(f"length {len(content)} != {len(text)}")
+        return
+
+    # An empty file is a valid file, not an error.
+    empty := temp_path("empty.txt")
+    empty_err := os.write_file(empty, "")
+    if empty_err != nil:
+        fail(f"writing an empty file: {empty_err}")
+        return
+    empty_text, empty_read := os.read_file(empty)
+    if empty_read != nil:
+        fail(f"reading an empty file: {empty_read}")
+        return
+    if empty_text != "":
+        fail("an empty file did not read back empty")
+        return
+
+    # A failed read returns the empty string and a non-nil error.
+    missing, missing_err := os.read_file(temp_path("no_such_file.txt"))
+    if missing_err == nil:
+        fail("reading a missing file did not report an error")
+        return
+    if missing != "":
+        fail("a failed read returned text")
+        return
+    println(f"missing file reports: {missing_err}")
+
+    # A failed write reports an error instead of aborting the program.
+    bad_err := os.write_file(temp_path("no_such_dir/file.txt"), "x")
+    if bad_err == nil:
+        fail("writing into a missing directory did not report an error")
+        return
+    println(f"bad write reports: {bad_err}")
+
+    # Content that does not fit the first read buffer still round-trips.
+    big := ""
+    for i in range(500):
+        big = big + "0123456789"
+    big_path := temp_path("big.txt")
+    big_err := os.write_file(big_path, big)
+    if big_err != nil:
+        fail(f"writing a large file: {big_err}")
+        return
+    round, round_err := os.read_file(big_path)
+    if round_err != nil:
+        fail(f"reading a large file: {round_err}")
+        return
+    if round != big:
+        fail("large file did not round-trip")
+        return
+    if len(round) != 5000:
+        fail(f"large file length {len(round)} != 5000")
+        return
+
+    # Standard input: `way test` runs with empty input, so this reports end of
+    # input. An interactive run reads one line instead; both are valid.
+    line, ok := os.read_line()
+    if ok:
+        println(f"stdin line: {line}")
+    elif line != "":
+        fail("end of input still returned text")
+        return
+
+    println("ok io")

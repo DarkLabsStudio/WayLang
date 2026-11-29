@@ -73,6 +73,9 @@ var StdPackages = func() map[string]*StdPackage {
 	add(oss, "exit", "way_os_exit", []types.Type{integer()}, nil)
 	add(oss, "getenv", "way_os_getenv", []types.Type{str()}, []types.Type{str()})
 	add(oss, "args", "way_os_args", nil, []types.Type{&types.Slice{Elem: types.StringT}})
+	add(oss, "read_file", "way_os_read_file", []types.Type{str()}, []types.Type{str(), types.ErrorT})
+	add(oss, "write_file", "way_os_write_file", []types.Type{str(), str()}, []types.Type{types.ErrorT})
+	add(oss, "read_line", "way_os_read_line", nil, []types.Type{str(), boolean()})
 
 	tim := &StdPackage{Name: "time", Funcs: map[string]*StdFunc{}}
 	add(tim, "now", "way_time_now", nil, []types.Type{integer()})
