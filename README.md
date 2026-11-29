@@ -382,15 +382,16 @@ $ ./way test tests     # compile and run the end-to-end programs
 ```
 
 `tests/features_test.way` exercises structs, interfaces, maps, slices, f-strings, multiple returns,
-default parameters, `defer`, anonymous functions, errors and `any`. `tests/gc_test.way` stresses the
-collector with a low threshold.
+default parameters, `defer`, anonymous functions, errors and `any`. `tests/closures_test.way` covers
+closures that capture and mutate outer variables, including nested captures, captured struct fields
+and closures created in a loop. `tests/gc_test.way` stresses the collector with a low threshold.
 
 ## Limitations
 
 These are not implemented yet, and unsupported constructs are reported as errors rather than silently
 ignored:
 
-- Closures that capture local variables (anonymous functions must be self-contained).
+- Method values (`f := p.method`); closures over local variables do work.
 - Method values (`f := p.method`) and `defer` of builtins or arbitrary expressions.
 - Goroutines, channels and the scheduler (`runtime/scheduler` is a placeholder).
 - External modules and dependency resolution; `way get` reports this.

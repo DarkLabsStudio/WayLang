@@ -131,14 +131,36 @@ func greet(name: string, greeting: string = "Hello") -> string:
 - Default arguments are allowed on trailing parameters and are filled in at the call site.
 - Functions without a result clause produce `void`.
 
-Anonymous functions are expressions. They must not capture local variables from the enclosing
-function:
+Anonymous functions are expressions. They may capture local variables and parameters of the
+functions they are defined in:
 
 ```way
 double := func(x: int) -> int:
     return x * 2
 println(double(21))
+
+func make_counter(start: int) -> func() -> int:
+    n := start
+    return func() -> int:
+        n += 1
+        return n
+
+counter := make_counter(10)
+println(counter())
+println(counter())
 ```
+
+- Captures are by reference: the closure and the enclosing function share one storage location, so a
+  write on either side is visible to both.
+- Captured variables are moved to the garbage-collected heap, so a closure keeps working after the
+  function that created it has returned.
+- A captured variable can be a parameter, a local, or a variable used only by a nested closure
+  several levels down.
+- A loop variable is one location for the whole loop, so closures created in a loop all see its final
+  value.
+- A function type `func(P, ...) -> R` names the value type; function values can be stored, passed as
+  arguments and returned. Named functions work as values too: `apply(triple, 2)`.
+- Method values (`f := p.method`) are not supported.
 
 ### Structs and methods
 
@@ -375,7 +397,7 @@ files that do not parse.
 
 These are rejected or unavailable today:
 
-- Capturing closures and method values.
+- Method values (`f := p.method`).
 - Type assertions or conversions that narrow `any` to a concrete type.
 - Goroutines, channels and any form of concurrency.
 - External modules, dependency resolution and multiple source files per program.

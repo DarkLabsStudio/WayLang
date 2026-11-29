@@ -18,12 +18,16 @@ diagnostic, never be silently ignored.
 - [x] Recursive-descent parser for declarations, statements and expressions, with error recovery so
       one run reports several problems.
 - [x] Name resolution, type checking, constant folding and structural interface satisfaction.
+- [x] Capture analysis: free variables of anonymous functions become closure captures, threaded
+      through every enclosing literal so nested closures can rebuild their environment.
 - [x] Gradual typing through `any`, with boxing and dynamic operators at runtime.
 
 ### Middle end and backend
 
 - [x] Typed, block-structured IR with explicit allocas, loads, stores, calls and control flow.
 - [x] Lowering of structs, interfaces, slices, arrays, maps, methods, multiple results and `defer`.
+- [x] Closures: captured variables live in heap cells, each closure is a `{ fn, env }` record, and
+      anonymous functions receive their environment as a hidden trailing argument.
 - [x] Textual LLVM IR emission with opaque pointers, named struct types, type information and vtables.
 - [x] Toolchain discovery and linking through `clang`, with the runtime compiled and cached locally.
 - [x] GC safepoints emitted at statement boundaries.
@@ -39,30 +43,28 @@ diagnostic, never be silently ignored.
 
 - [x] `way run`, `build`, `check`, `fmt`, `test`, `init`, `mod tidy`, `get`, `version`.
 - [x] `--emit-ir` for inspecting generated LLVM IR.
-- [x] End-to-end programs covering language features and collector stress.
+- [x] End-to-end programs covering language features, closures and collector stress.
 
 ## Next
 
 These are the highest-value gaps; each is self-contained enough to land independently.
 
-1. **Closures that capture locals.** Today an anonymous function must be self-contained. The work
-   is to give function values an environment pointer: box captured variables into a heap record,
-   pass it as a hidden first argument, and teach the emitter to call indirect closures with that
-   environment. Method values (`f := p.method`) follow the same mechanism.
+1. **Method values.** `f := p.method` needs a bound-receiver closure; the `{ fn, env }` mechanism
+   closures already use is the natural home for the receiver, so this is now mostly front-end work.
 2. **`any` narrowing.** Add type assertions so a boxed value can be recovered as a concrete type,
    with a checked failure path. The runtime already validates boxes in `way_box_assert`; the missing
    pieces are syntax, semantic rules and IR.
-3. **Map deletion and richer keys.** `delete(m, k)` is already supported internally by the tombstone
+2. **Map deletion and richer keys.** `delete(m, k)` is already supported internally by the tombstone
    table; it needs a builtin, a runtime entry point and tests. Float and struct keys need hash and
    equality functions emitted per type.
-4. **Full range bounds.** `range` currently takes a single upper bound. `range(lo, hi)` and an
+3. **Full range bounds.** `range` currently takes a single upper bound. `range(lo, hi)` and an
    optional step are small parser and lowering changes.
-5. **Syntax-preserving `way fmt`.** The current implementation normalizes line endings, trailing
+4. **Syntax-preserving `way fmt`.** The current implementation normalizes line endings, trailing
    whitespace and the final newline. A real formatter should print from the AST, which means
    attaching comments to nodes first.
-6. **Test assertions.** The runner treats a non-zero exit status as failure. A small `assert`
+5. **Test assertions.** The runner treats a non-zero exit status as failure. A small `assert`
    builtin or a `testing` package would make failures readable without changing that contract.
-7. **Concurrency.** `runtime/scheduler` is an explicit placeholder. Goroutine-like tasks and
+6. **Concurrency.** `runtime/scheduler` is an explicit placeholder. Goroutine-like tasks and
    channels require a scheduler, stack management and collector cooperation (each task's stack must
    be scanned), so this is a design task before it is a coding task.
 

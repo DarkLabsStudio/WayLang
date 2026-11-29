@@ -164,6 +164,21 @@ created by `way_seq_alloc`, `len` is the number of elements in use and `cap` the
 Slices are passed and returned by value; assignment copies the three words, not the elements. Bounds
 checks are emitted by the compiler and call `way_bounds_check` on failure.
 
+## Closures
+
+A function value is a pointer to a two-word record `{ void *fn; void *env; }`. Records for function
+literals are allocated with `way_seq_alloc`; a named function used as a value gets a static constant
+record with a null environment.
+
+`env` points at a `way_seq_alloc` array of pointers, one per captured variable, and each of those
+points at a one-element heap cell holding the variable itself. Captured variables therefore live on
+the collected heap, which is what lets a closure outlive the stack frame that created it, and writes
+through either the closure or the declaring function reach the same cell.
+
+No collector changes are needed: cells, environments and records are ordinary objects, and payloads
+are scanned conservatively, so a captured string, slice or struct keeps its referents alive for as
+long as the closure is reachable. Cells are zeroed on allocation, like every other payload.
+
 ## Dynamic values
 
 `any` and interfaces are represented as:

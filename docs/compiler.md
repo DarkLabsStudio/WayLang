@@ -88,6 +88,12 @@ method signatures exactly.
 Constant folding evaluates integer, float, boolean and string operations whose operands are constant,
 including unary minus, so `const` declarations and array lengths can be validated at compile time.
 
+Capture analysis runs while bodies are checked. A reference from an anonymous function to a variable
+owned by an enclosing function marks that symbol as `Captured` and appends it to the `Captures` of
+every function between the owner and the reference. A symbol appears in each such list once, in a
+stable order, which is what lets the closure's creation site and its body agree on the environment
+layout — including a variable that is only touched several closures deep.
+
 ## Middle end
 
 `compiler/ir` defines a typed, block-structured representation. It is not SSA: each function is a
@@ -102,9 +108,11 @@ type Block struct {
 }
 ```
 
-Values are temporaries, constants, functions, globals or addresses. Aggregates and addressable
-locals live in stack slots created by `Alloca`; LLVM's `mem2reg` promotes the scalars that can be
-promoted, so the IR stays simple without giving up optimization.
+Values are temporaries, constants, functions, closure records, globals or addresses. Aggregates and
+addressable locals live in stack slots created by `Alloca`; LLVM's `mem2reg` promotes the scalars
+that can be promoted, so the IR stays simple without giving up optimization. Variables captured by a
+closure use a one-element `SeqAlloc` heap cell instead of an `Alloca`, so the same load/store
+instructions keep working while the storage survives the frame.
 
 Instruction set:
 
@@ -125,7 +133,11 @@ Lowering (`compiler/ir/lower.go`) walks statements and builds blocks. It is resp
 - multiple results as tuples, unpacked at the assignment site;
 - `defer` as a queue of calls replayed before every return;
 - boxing values assigned to `any` or to an interface, including method receivers;
-- GC safepoints at statement boundaries.
+- GC safepoints at statement boundaries;
+- closures: a captured variable is allocated as a one-element heap cell instead of a stack slot, a
+  function literal allocates an environment array of pointers to those cells and a `{ fn, env }`
+  closure record, and an anonymous function loads its captured cells from a hidden trailing argument
+  at entry. Named functions used as values get a static closure record with a null environment.
 
 ## Backend
 
@@ -146,7 +158,7 @@ newer without typed-pointer syntax.
 | `[]T` | `%way.slice = type { ptr, i64, i64 }` |
 | `map[K]V` | `ptr` to a runtime map |
 | struct | named type `%struct.<Name> = type { ... }` in field order |
-| `func(...)` | `ptr` |
+| `func(...)` | `ptr` to a `{ ptr fn, ptr env }` closure record |
 | `any`, interface | `%way.box = type { ptr, ptr }` |
 
 Runtime type information is `%way.ti = type { ptr name, i64 kind, i64 nslots, ptr methods }`. The
@@ -177,7 +189,11 @@ Other emitter responsibilities:
 - interface dispatch as a load from the `%way.ti.methods` table plus a slot offset, then an indirect
   call with the boxed data pointer as the implicit receiver;
 - map creation with the hash and equality functions selected from the key type
-  (`way_hash_str`/`way_eq_str`, `way_hash_int`/`way_eq_int`, `way_hash_bool`/`way_eq_bool`).
+  (`way_hash_str`/`way_eq_str`, `way_hash_int`/`way_eq_int`, `way_hash_bool`/`way_eq_bool`);
+- indirect calls: a function value is a closure record, so a call loads the code pointer and the
+  environment pointer from it, appends the environment as the last argument, and calls indirectly.
+  A null environment is passed for functions that capture nothing, and the matching anonymous
+  function simply ignores the argument.
 
 ## Toolchain and linking
 
