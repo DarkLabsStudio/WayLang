@@ -525,7 +525,7 @@ func (e *emitter) emitConvert(i *ir.Convert) error {
 	case types.IsInteger(from) && to.Kind() == types.Float:
 		ext := e.val(i.X)
 		if fromT != "i64" {
-			fmt.Fprintf(&e.body, "  %%%s.ext = sext %s %s to i64\n", i.Result.Name, fromT, ext)
+			fmt.Fprintf(&e.body, "  %%%s.ext = %s %s %s to i64\n", i.Result.Name, extOp(from), fromT, ext)
 			ext = "%" + i.Result.Name + ".ext"
 		}
 		fmt.Fprintf(&e.body, "  %%%s = sitofp i64 %s to double\n", i.Result.Name, ext)
@@ -536,7 +536,7 @@ func (e *emitter) emitConvert(i *ir.Convert) error {
 		}
 		ext := e.val(i.X)
 		if fromT != "i64" {
-			fmt.Fprintf(&e.body, "  %%%s.ext = sext %s %s to i64\n", i.Result.Name, fromT, ext)
+			fmt.Fprintf(&e.body, "  %%%s.ext = %s %s %s to i64\n", i.Result.Name, extOp(from), fromT, ext)
 			ext = "%" + i.Result.Name + ".ext"
 		}
 		call("way_str_from_int", []string{"i64"}, "ptr", "i64 "+ext)
@@ -576,6 +576,15 @@ func (e *emitter) emitConvert(i *ir.Convert) error {
 	return nil
 }
 
+// extOp widens a smaller integer to i64. byte and bool are unsigned, so they
+// zero-extend; the other integers keep their sign.
+func extOp(from types.Type) string {
+	if from.Kind() == types.Bool || from.Kind() == types.Byte {
+		return "zext"
+	}
+	return "sext"
+}
+
 func intCastOp(from, to types.Type) string {
 	fs := intBits(from)
 	ts := intBits(to)
@@ -583,10 +592,7 @@ func intCastOp(from, to types.Type) string {
 	case fs == ts:
 		return "bitcast"
 	case ts > fs:
-		if from.Kind() == types.Bool {
-			return "zext"
-		}
-		return "sext"
+		return extOp(from)
 	default:
 		return "trunc"
 	}

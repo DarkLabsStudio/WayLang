@@ -94,9 +94,9 @@ bool way_str_eq(void *a, void *b) {
   return memcmp(way_str_bytes(a), way_str_bytes(b), (size_t)la) == 0;
 }
 
-int8_t way_str_index(void *s, int64_t i) {
+uint8_t way_str_index(void *s, int64_t i) {
   way_bounds_check(i, way_str_len(s));
-  return (int8_t)(unsigned char)way_str_bytes(s)[i];
+  return (uint8_t)way_str_bytes(s)[i];
 }
 
 void *way_str_substr(void *s, int64_t low, int64_t high) {
@@ -321,12 +321,12 @@ bool way_str_to_bool(void *s) {
   return v;
 }
 
-int8_t way_str_to_byte(void *s) {
+uint8_t way_str_to_byte(void *s) {
   int64_t v = way_str_to_int(s);
   if (v < 0 || v > 255) {
     way_fatal("cannot convert %lld to byte: out of range", (long long)v);
   }
-  return (int8_t)(uint8_t)v;
+  return (uint8_t)v;
 }
 
 int32_t way_str_to_rune(void *s) {

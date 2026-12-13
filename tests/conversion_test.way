@@ -31,6 +31,21 @@ func main():
     check_int("zero", int("0"), 0)
     check_int("byte", int(byte("42")), 42)
 
+    # byte is unsigned, so the full 0..255 range must survive the conversion.
+    check_int("byte zero", int(byte("0")), 0)
+    check_int("byte 127", int(byte("127")), 127)
+    check_int("byte 128", int(byte("128")), 128)
+    check_int("byte 255", int(byte("255")), 255)
+    check_int("byte padded", int(byte("  255\t")), 255)
+
+    high := "A\xff"
+    check_int("byte from string index", int(high[1]), 255)
+
+    # byte widens without a sign, so printing and formatting keep 128..255.
+    if string(byte("200")) != "200":
+        println("FAIL byte to string: " + string(byte("200")))
+        os.exit(1)
+
     # Text built at run time goes through the same path.
     text := "4" + "2"
     check_int("runtime text", int(text), 42)
