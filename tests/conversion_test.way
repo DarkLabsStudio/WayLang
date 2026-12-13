@@ -1,0 +1,49 @@
+package main
+
+import "os"
+
+// String conversion tests: every failure exits with status 1 so `way test`
+// reports FAIL. A conversion that gets trailing text aborts the program, so
+// these checks cover the accepted forms; the abort cases are checked by hand.
+
+func check_int(name: string, got: int, want: int):
+    if got != want:
+        println(f"FAIL {name}: got {got} want {want}")
+        os.exit(1)
+
+func check_float(name: string, got: float, want: float):
+    if got != want:
+        println(f"FAIL {name}: got {got} want {want}")
+        os.exit(1)
+
+func check_true(name: string, got: bool):
+    if got == false:
+        println(f"FAIL {name}")
+        os.exit(1)
+
+func main():
+    check_int("plain", int("42"), 42)
+    check_int("negative", int("-7"), -7)
+    check_int("plus sign", int("+9"), 9)
+    check_int("leading space", int(" 12"), 12)
+    check_int("trailing space", int("12 "), 12)
+    check_int("padded", int("  31\t"), 31)
+    check_int("zero", int("0"), 0)
+    check_int("byte", int(byte("42")), 42)
+
+    # Text built at run time goes through the same path.
+    text := "4" + "2"
+    check_int("runtime text", int(text), 42)
+
+    check_float("decimal", float("2.5"), 2.5)
+    check_float("negative float", float("-1.25"), -1.25)
+    check_float("exponent", float("1e3"), 1000.0)
+    check_float("padded float", float(" 0.5 "), 0.5)
+
+    check_true("true", bool("true"))
+    check_true("one", bool("1"))
+    if bool("false") != false:
+        println("FAIL false")
+        os.exit(1)
+
+    println("ok conversion")

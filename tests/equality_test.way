@@ -1,0 +1,74 @@
+package main
+
+import "os"
+
+// Struct equality tests: every failure exits with status 1 so `way test`
+// reports FAIL.
+
+func check(name: string, got: bool):
+    if got == false:
+        println(f"FAIL {name}")
+        os.exit(1)
+
+struct Point:
+    x: int
+    y: int
+
+struct Label:
+    name: string
+    count: int
+
+struct Reading:
+    value: float
+    label: Label
+
+struct Nested:
+    point: Point
+    reading: Reading
+
+func same_point(a: Point, b: Point) -> bool:
+    return a == b
+
+func main():
+    a := Point{x: 1, y: 2}
+    b := Point{x: 1, y: 2}
+    c := Point{x: 1, y: 3}
+
+    check("equal points", a == b)
+    check("unequal points", (a == c) == false)
+    check("not equal operator", a != c)
+    check("equal points in a call", same_point(a, b))
+    check("equal to itself", a == a)
+
+    # String fields compare by content, not by pointer.
+    left := Label{name: "wa" + "y", count: 7}
+    right := Label{name: "wa" + "y", count: 7}
+    different := Label{name: "wa" + "z", count: 7}
+    check("equal string fields", left == right)
+    check("different string fields", (left == different) == false)
+
+    # Float fields compare by value.
+    hot := Reading{value: 1.5, label: left}
+    warm := Reading{value: 1.5, label: right}
+    cold := Reading{value: 2.5, label: right}
+    check("equal float fields", hot == warm)
+    check("different float fields", (hot == cold) == false)
+
+    # Nested structs compare field by field, all the way down.
+    n1 := Nested{point: a, reading: hot}
+    n2 := Nested{point: b, reading: warm}
+    n3 := Nested{point: c, reading: warm}
+    check("equal nested structs", n1 == n2)
+    check("different nested structs", (n1 == n3) == false)
+
+    # A copy of a struct is equal to its source.
+    copy := a
+    check("copied struct", copy == a)
+
+    # Struct literals and slice elements compare the same way.
+    check("struct literal", Point{x: 1, y: 2} == a)
+    points := [a, b, c]
+    check("slice elements equal", points[0] == points[1])
+    check("slice elements differ", (points[1] == points[2]) == false)
+
+    println("ok equality")

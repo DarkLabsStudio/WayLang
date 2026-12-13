@@ -247,6 +247,9 @@ func (fl *fnLower) compare(op token.Kind, x, y Value) Value {
 		}
 		return fl.b.Call(name, []Value{x, y}, types.BoolT)
 	}
+	if x.Ty != nil && x.Ty.Kind() == types.StructKind {
+		return fl.structCompare(op, x, y, x.Ty.(*types.Struct))
+	}
 	if x.Ty != nil && x.Ty.Kind() == types.String && y.Ty != nil && y.Ty.Kind() == types.String {
 		switch op {
 		case token.Eq:
@@ -260,6 +263,30 @@ func (fl *fnLower) compare(op token.Kind, x, y Value) Value {
 		}
 	}
 	return fl.b.Cmp(op, x, y)
+}
+
+// structCompare compares two struct values field by field. Struct fields hold
+// only comparable types, so each field is compared with the rules a scalar
+// comparison uses; the results are combined with a boolean and.
+func (fl *fnLower) structCompare(op token.Kind, x, y Value, st *types.Struct) Value {
+	result := Value{}
+	for i, f := range st.Fields {
+		fieldX := fl.b.Extract(x, i, f.Type)
+		fieldY := fl.b.Extract(y, i, f.Type)
+		eq := fl.compare(token.Eq, fieldX, fieldY)
+		if result.IsZero() {
+			result = eq
+		} else {
+			result = fl.b.Arith(token.And, result, eq, types.BoolT)
+		}
+	}
+	if result.IsZero() {
+		return BoolConst(true)
+	}
+	if op == token.Ne {
+		return fl.b.Cmp(token.Eq, result, BoolConst(false))
+	}
+	return result
 }
 
 func otherOf(x, y Value) Value {

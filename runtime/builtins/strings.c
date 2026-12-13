@@ -4,6 +4,7 @@
 // trailing NUL byte that is not counted in the length. String literals emitted
 // by the compiler use exactly this layout, so they can be read (and concatenated
 // with) objects allocated here.
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -204,12 +205,28 @@ static char *trimmed_copy(void *s) {
   return start;
 }
 
+// rest_is_space reports whether p is empty or holds only whitespace.
+static bool rest_is_space(const char *p) {
+  while (*p != '\0') {
+    if (*p != ' ' && *p != '\t' && *p != '\n' && *p != '\r' &&
+        *p != '\v' && *p != '\f') {
+      return false;
+    }
+    p++;
+  }
+  return true;
+}
+
+// The numeric conversions accept one number that fills the whole trimmed
+// string. Trailing text, an empty string and an int overflow all abort, so a
+// value is never silently cut short.
 int64_t way_str_to_int(void *s) {
   char *buf = temporary(s);
   char *start = trimmed_copy(s);
   char *end = NULL;
+  errno = 0;
   long long v = strtoll(start, &end, 10);
-  if (end == start) {
+  if (end == start || !rest_is_space(end) || errno == ERANGE) {
     way_fatal("cannot convert %s to int", buf);
   }
   free(buf);
@@ -221,7 +238,7 @@ double way_str_to_float(void *s) {
   char *start = trimmed_copy(s);
   char *end = NULL;
   double v = strtod(start, &end);
-  if (end == start) {
+  if (end == start || !rest_is_space(end)) {
     way_fatal("cannot convert %s to float", buf);
   }
   free(buf);
