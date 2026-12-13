@@ -58,6 +58,8 @@ var StdPackages = func() map[string]*StdPackage {
 	add(strs, "index", "way_strings_index", []types.Type{str(), str()}, []types.Type{integer()})
 	add(strs, "replace", "way_strings_replace", []types.Type{str(), str(), str()}, []types.Type{str()})
 	add(strs, "repeat", "way_strings_repeat", []types.Type{str(), integer()}, []types.Type{str()})
+	add(strs, "parse_int", "way_strings_parse_int", []types.Type{str()}, []types.Type{integer(), types.ErrorT})
+	add(strs, "parse_float", "way_strings_parse_float", []types.Type{str()}, []types.Type{types.FloatT, types.ErrorT})
 
 	maths := &StdPackage{Name: "math", Funcs: map[string]*StdFunc{}}
 	add(maths, "sqrt", "way_math_sqrt", []types.Type{types.FloatT}, []types.Type{types.FloatT})

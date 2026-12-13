@@ -195,6 +195,8 @@ static char *temporary(void *s) {
   return buf;
 }
 
+// trimmed_copy returns a NUL-terminated copy of s with leading whitespace
+// removed. The caller frees the returned pointer.
 static char *trimmed_copy(void *s) {
   char *buf = temporary(s);
   char *start = buf;
@@ -202,7 +204,10 @@ static char *trimmed_copy(void *s) {
          *start == '\v' || *start == '\f') {
     start++;
   }
-  return start;
+  if (start != buf) {
+    memmove(buf, start, strlen(start) + 1);
+  }
+  return buf;
 }
 
 // rest_is_space reports whether p is empty or holds only whitespace.
@@ -217,49 +222,102 @@ static bool rest_is_space(const char *p) {
   return true;
 }
 
-// The numeric conversions accept one number that fills the whole trimmed
-// string. Trailing text, an empty string and an int overflow all abort, so a
-// value is never silently cut short.
-int64_t way_str_to_int(void *s) {
-  char *buf = temporary(s);
-  char *start = trimmed_copy(s);
+// scan_int reports whether text is one integer that fills the whole string.
+static bool scan_int(const char *text, int64_t *out) {
   char *end = NULL;
   errno = 0;
-  long long v = strtoll(start, &end, 10);
-  if (end == start || !rest_is_space(end) || errno == ERANGE) {
-    way_fatal("cannot convert %s to int", buf);
+  long long v = strtoll(text, &end, 10);
+  if (end == text || !rest_is_space(end) || errno == ERANGE) {
+    return false;
   }
-  free(buf);
-  return (int64_t)v;
+  *out = (int64_t)v;
+  return true;
 }
 
-double way_str_to_float(void *s) {
-  char *buf = temporary(s);
-  char *start = trimmed_copy(s);
+// scan_float reports whether text is one number that fills the whole string.
+static bool scan_float(const char *text, double *out) {
   char *end = NULL;
-  double v = strtod(start, &end);
-  if (end == start || !rest_is_space(end)) {
-    way_fatal("cannot convert %s to float", buf);
+  double v = strtod(text, &end);
+  if (end == text || !rest_is_space(end)) {
+    return false;
   }
-  free(buf);
+  *out = v;
+  return true;
+}
+
+// The numeric conversions accept one number that fills the whole trimmed
+// string. Trailing text, an empty string and an int overflow are errors.
+// int() and float() stop the program on a bad string; strings.parse_int and
+// strings.parse_float report the same rule as an error value.
+int64_t way_str_to_int(void *s) {
+  char *text = trimmed_copy(s);
+  int64_t v = 0;
+  if (!scan_int(text, &v)) {
+    way_fatal("cannot convert %s to int", text);
+  }
+  free(text);
   return v;
 }
 
+double way_str_to_float(void *s) {
+  char *text = trimmed_copy(s);
+  double v = 0.0;
+  if (!scan_float(text, &v)) {
+    way_fatal("cannot convert %s to float", text);
+  }
+  free(text);
+  return v;
+}
+
+// parse_error builds the error value for text that is not a number.
+static void *parse_error(const char *what, void *s) {
+  void *head = way_str_from_cstr(what);
+  void *tail = s != NULL ? s : way_str_from_cstr("");
+  return way_error_new(way_str_concat(head, tail));
+}
+
+void way_strings_parse_int(WayIntErr *out, void *s) {
+  out->value = 0;
+  out->err = NULL;
+  char *text = trimmed_copy(s);
+  int64_t v = 0;
+  if (scan_int(text, &v)) {
+    out->value = v;
+  } else {
+    out->err = parse_error("cannot parse as int: ", s);
+  }
+  free(text);
+}
+
+void way_strings_parse_float(WayFloatErr *out, void *s) {
+  out->value = 0.0;
+  out->err = NULL;
+  char *text = trimmed_copy(s);
+  double v = 0.0;
+  if (scan_float(text, &v)) {
+    out->value = v;
+  } else {
+    out->err = parse_error("cannot parse as float: ", s);
+  }
+  free(text);
+}
+
 bool way_str_to_bool(void *s) {
-  char *buf = trimmed_copy(s);
+  char *text = trimmed_copy(s);
   bool v;
-  if (strncmp(buf, "true", 4) == 0 && buf[4] == '\0') {
+  if (strncmp(text, "true", 4) == 0 && text[4] == '\0') {
     v = true;
-  } else if (strncmp(buf, "false", 5) == 0 && buf[5] == '\0') {
+  } else if (strncmp(text, "false", 5) == 0 && text[5] == '\0') {
     v = false;
-  } else if (buf[0] == '1' && buf[1] == '\0') {
+  } else if (text[0] == '1' && text[1] == '\0') {
     v = true;
-  } else if (buf[0] == '0' && buf[1] == '\0') {
+  } else if (text[0] == '0' && text[1] == '\0') {
     v = false;
   } else {
-    way_fatal("cannot convert %s to bool", buf);
+    way_fatal("cannot convert %s to bool", text);
     v = false;
   }
+  free(text);
   return v;
 }
 

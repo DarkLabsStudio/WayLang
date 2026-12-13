@@ -389,6 +389,8 @@ there is no unwrapping, cause chain or stack trace yet.
 | | `index` | `(string, string) -> int` |
 | | `replace` | `(string, string, string) -> string` |
 | | `repeat` | `(string, int) -> string` |
+| | `parse_int` | `(string) -> (int, error)` |
+| | `parse_float` | `(string) -> (float, error)` |
 | `math` | `sqrt` | `(float) -> float` |
 | | `pow` | `(float, float) -> float` |
 | | `floor` | `(float) -> float` |
@@ -405,6 +407,22 @@ there is no unwrapping, cause chain or stack trace yet.
 | | `read_line` | `() -> (string, bool)` |
 | `time` | `now` | `() -> int` (milliseconds since the Unix epoch) |
 | | `sleep` | `(int)` (milliseconds) |
+
+`strings.parse_int(text)` and `strings.parse_float(text)` read one number that fills the whole
+trimmed string. That is the same rule `int(text)` and `float(text)` use. A bad string, an empty
+string and an int overflow return a zero value plus a non-nil error, so a program can recover from
+input it did not expect; `int()` and `float()` stop the program instead:
+
+```way
+import "strings"
+
+func main():
+    n, err := strings.parse_int("12x")
+    if err != nil:
+        println(f"not a number: {err}")
+        return
+    println(n * 2)
+```
 
 `os.args()` returns the program arguments after the executable name. `os.getenv` returns the empty
 string for an unset variable.

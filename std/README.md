@@ -47,6 +47,8 @@ unresolved import; external modules are not supported yet.
 | `index` | `index(s: string, sub: string) -> int` | byte offset of the first match, or -1 |
 | `replace` | `replace(s: string, old: string, new: string) -> string` | replaces all occurrences |
 | `repeat` | `repeat(s: string, n: int) -> string` | concatenates `n` copies |
+| `parse_int` | `parse_int(s: string) -> (int, error)` | the whole trimmed string must be an integer; zero plus an error otherwise |
+| `parse_float` | `parse_float(s: string) -> (float, error)` | the whole trimmed string must be a number; zero plus an error otherwise |
 
 ### `math`
 

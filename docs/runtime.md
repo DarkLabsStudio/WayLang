@@ -51,10 +51,17 @@ check the second result of `os.read_file` or the single result of `os.write_file
 do. A missing file therefore returns an empty string plus an error, which distinguishes it from an
 existing empty file.
 
-The two multi-value results travel through hidden pointers (`WayStrErr` is `{ value, err }`,
+The multi-value results travel through hidden pointers (`WayStrErr` is `{ value, err }`,
 `WayStrBool` is `{ value, ok }`), because neither System V nor Win64 returns a multi-word aggregate the
 same way. The compiler declares these entry points with a leading `ptr sret(...)` and loads the result,
 keeping the C boundary pointer-only.
+
+The string parse helpers in `runtime/builtins/strings.c` use the same ABI. `WayIntErr` is
+`{ value, err }` with an `int64_t` value, and `WayFloatErr` is `{ value, err }` with a `double` value.
+`way_strings_parse_int` and `way_strings_parse_float` share their scanning rule with
+`way_str_to_int` and `way_str_to_float`: one number must fill the whole trimmed string. The
+conversions call `way_fatal` on bad text; the parse helpers return an error value instead, so the
+program keeps control of its input.
 
 ## Object layout
 

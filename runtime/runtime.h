@@ -150,19 +150,37 @@ void way_os_exit(int64_t code);
 void *way_os_getenv(void *name);
 WaySlice way_os_args(void);
 
-// File and standard-input results. Runtime functions that return more than one
-// word write it through a hidden pointer, so no aggregate crosses the C ABI by
-// value. The layouts match the compiler's tuple types: a string/error pair is
-// { ptr, ptr } and a string/bool pair is { ptr, i1 }.
+// Multi-value results. Runtime functions that return more than one word write
+// it through a hidden pointer, so no aggregate crosses the C ABI by value. The
+// layouts match the compiler's tuple types: int/error and string/error are
+// { i64, ptr } and { ptr, ptr }, float/error is { double, ptr }, and
+// string/bool is { ptr, i1 }.
 typedef struct {
   void *value;
   void *err;
 } WayStrErr;
 
 typedef struct {
+  int64_t value;
+  void *err;
+} WayIntErr;
+
+typedef struct {
+  double value;
+  void *err;
+} WayFloatErr;
+
+typedef struct {
   void *value;
   bool ok;
 } WayStrBool;
+
+// Parses a whole trimmed string as a number. On failure `out->value` is zero
+// and `out->err` holds an error value; the program continues. These back
+// strings.parse_int and strings.parse_float, which share their rule with
+// way_str_to_int and way_str_to_float (those abort instead).
+void way_strings_parse_int(WayIntErr *out, void *s);
+void way_strings_parse_float(WayFloatErr *out, void *s);
 
 // Reads the whole file into `out->value`, or leaves it null and sets `out->err`.
 void way_os_read_file(WayStrErr *out, void *path);

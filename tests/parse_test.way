@@ -1,0 +1,97 @@
+package main
+
+import "os"
+import "strings"
+
+// Fallible parsing tests: every failure exits with status 1 so `way test`
+// reports FAIL. Bad text must return an error, never stop the program.
+
+func fail(msg: string):
+    println(f"FAIL: {msg}")
+    os.exit(1)
+
+func main():
+    n, err := strings.parse_int("42")
+    if err != nil:
+        fail(f"parse_int 42 reported {err}")
+        return
+    if n != 42:
+        fail(f"parse_int 42 = {n}")
+        return
+
+    padded, padded_err := strings.parse_int("  -17 ")
+    if padded_err != nil:
+        fail(f"parse_int padded reported {padded_err}")
+        return
+    if padded != -17:
+        fail(f"parse_int padded = {padded}")
+        return
+
+    # Bad text returns a zero value and an error; the program keeps running.
+    bad, bad_err := strings.parse_int("12x")
+    if bad_err == nil:
+        fail("parse_int 12x did not report an error")
+        return
+    if bad != 0:
+        fail(f"parse_int 12x = {bad}, want 0")
+        return
+    println(f"parse_int 12x reports: {bad_err}")
+
+    empty, empty_err := strings.parse_int("")
+    if empty_err == nil:
+        fail("parse_int of an empty string did not report an error")
+        return
+    if empty != 0:
+        fail(f"parse_int of an empty string = {empty}, want 0")
+        return
+
+    big, big_err := strings.parse_int("99999999999999999999")
+    if big_err == nil:
+        fail("an overflowing int did not report an error")
+        return
+    if big != 0:
+        fail(f"overflow parse = {big}, want 0")
+        return
+
+    f, f_err := strings.parse_float("2.5")
+    if f_err != nil:
+        fail(f"parse_float 2.5 reported {f_err}")
+        return
+    if f != 2.5:
+        fail(f"parse_float 2.5 = {f}")
+        return
+
+    exp, exp_err := strings.parse_float(" 1e3 ")
+    if exp_err != nil:
+        fail(f"parse_float 1e3 reported {exp_err}")
+        return
+    if exp != 1000.0:
+        fail(f"parse_float 1e3 = {exp}")
+        return
+
+    f_bad, f_bad_err := strings.parse_float("2.5x")
+    if f_bad_err == nil:
+        fail("parse_float 2.5x did not report an error")
+        return
+    if f_bad != 0.0:
+        fail(f"parse_float 2.5x = {f_bad}, want 0")
+        return
+    println(f"parse_float 2.5x reports: {f_bad_err}")
+
+    # A loop can skip bad input instead of stopping the program.
+    texts := ["1", "x", "3"]
+    total := 0
+    good := 0
+    for text in texts:
+        v, conv_err := strings.parse_int(text)
+        if conv_err == nil:
+            total += v
+            good += 1
+    if total != 4:
+        fail(f"loop total = {total}, want 4")
+        return
+    if good != 2:
+        fail(f"loop good = {good}, want 2")
+        return
+
+    println("ok parse")
