@@ -46,6 +46,17 @@ func main():
         println("FAIL byte to string: " + string(byte("200")))
         os.exit(1)
 
+    # Order comparisons use the unsigned value, not the signed int8_t bit.
+    if byte("255") < byte("1"):
+        println("FAIL byte 255 < byte 1")
+        os.exit(1)
+    if byte("200") <= byte("127"):
+        println("FAIL byte 200 <= byte 127")
+        os.exit(1)
+    if byte("127") >= byte("128"):
+        println("FAIL byte 127 >= byte 128")
+        os.exit(1)
+
     # Text built at run time goes through the same path.
     text := "4" + "2"
     check_int("runtime text", int(text), 42)

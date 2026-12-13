@@ -177,6 +177,10 @@ func (a *Analyzer) checkBinary(e *ast.BinaryExpr) types.Type {
 		if lt.Kind() == types.String && rt.Kind() == types.String {
 			return a.annotate(e, types.BoolT)
 		}
+		// byte is unsigned, so both sides order by their 0..255 value.
+		if lt.Kind() == types.Byte && rt.Kind() == types.Byte {
+			return a.annotate(e, types.BoolT)
+		}
 		a.errf(e.Pos(), "operator %s is not defined for %s and %s", e.Op, lt, rt)
 		return a.annotate(e, types.BoolT)
 	}

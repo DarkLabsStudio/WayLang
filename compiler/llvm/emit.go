@@ -487,6 +487,13 @@ func (e *emitter) emitCompare(i *ir.Compare) error {
 	default:
 		return fmt.Errorf("llvm: unsupported comparison %s", i.Op)
 	}
+	// byte is unsigned, so its order comparisons use the unsigned predicates.
+	if i.X.Ty != nil && i.X.Ty.Kind() == types.Byte {
+		op = strings.TrimPrefix(op, "s")
+		if op == "lt" || op == "le" || op == "gt" || op == "ge" {
+			op = "u" + op
+		}
+	}
 	fmt.Fprintf(&e.body, "  %%%s = icmp %s %s %s, %s\n", i.Result.Name, op, t, e.val(i.X), e.val(i.Y))
 	return nil
 }
