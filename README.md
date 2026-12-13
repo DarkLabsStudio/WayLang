@@ -52,9 +52,26 @@ Python underneath. The pipeline below is implemented end to end and covered by t
 
 Known limitations are listed at the end.
 
+## Install a release
+
+Download the archive for your platform from the
+[releases page](https://github.com/DarkLabsStudio/WayLang/releases) and unpack it. Keep the `way`
+binary next to the `runtime/` folder: the compiler reads the runtime C sources from there. You still
+need LLVM 15+ with a `clang` executable; see [Requirements](#requirements).
+
+```console
+$ ./way version
+way 0.1.0
+platform: windows/amd64
+llvm: clang version 23.1.6 (...)
+
+$ ./way run examples/hello.way
+Hello, WayLang!compiled to a native executable
+```
+
 ## Requirements
 
-- Go 1.24 or newer.
+- Go 1.24 or newer, only to build from source.
 - LLVM 15 or newer, specifically a `clang` executable. On Windows the bundled
   [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) toolchain works well.
 
