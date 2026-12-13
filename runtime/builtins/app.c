@@ -41,6 +41,30 @@ void way_fatal(const char *fmt, ...) {
   exit(1);
 }
 
+// --- integer division -----------------------------------------------------
+
+// LLVM's sdiv/srem trap on zero. These helpers turn that into a reported
+// runtime error, which also carries the current source position.
+int64_t way_int_div(int64_t a, int64_t b) {
+  if (b == 0) {
+    way_fatal("integer division by zero");
+  }
+  if (a == INT64_MIN && b == -1) {
+    way_fatal("integer overflow in division");
+  }
+  return a / b;
+}
+
+int64_t way_int_mod(int64_t a, int64_t b) {
+  if (b == 0) {
+    way_fatal("integer modulo by zero");
+  }
+  if (a == INT64_MIN && b == -1) {
+    return 0;
+  }
+  return a % b;
+}
+
 // --- os -------------------------------------------------------------------
 
 void way_os_exit(int64_t code) {

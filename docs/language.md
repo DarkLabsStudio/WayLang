@@ -290,8 +290,9 @@ Only direct calls are accepted; `defer` of a builtin or an arbitrary expression 
 | Assignment | `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `++`, `--` |
 
 Integer division truncates toward zero. Operands must be compatible; mixing `int` and `float`
-requires an explicit conversion. `byte` values order by their unsigned value, so `byte("255") >
-byte("1")` is true. Logical operators short-circuit.
+requires an explicit conversion. Dividing or taking the remainder by zero stops the program with a
+runtime error that names the file and line. `byte` values order by their unsigned value, so
+`byte("255") > byte("1")` is true. Logical operators short-circuit.
 
 ### Calls, indexing and fields
 

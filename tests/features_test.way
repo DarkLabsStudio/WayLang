@@ -60,6 +60,8 @@ func main():
     println(add(20, 22))
     q, r := divmod(17, 5)
     println(f"divmod={q} rem={r}")
+    nq, nr := divmod(-17, 5)
+    println(f"negdivmod={nq} rem={nr}")
     println(greet("WayLang"))
     println(greet("WayLang", "Hi"))
 

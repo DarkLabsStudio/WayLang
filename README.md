@@ -167,12 +167,19 @@ func main():
     println(greet("WayLang"))
 ```
 
-Anonymous functions are supported but must not capture local variables:
+Anonymous functions may capture local variables and parameters. Captures are by reference, so a
+closure can change an outer variable and outlive the function that created it:
 
 ```way
-double := func(x: int) -> int:
-    return x * 2
-println(double(21))
+func make_counter(start: int) -> func() -> int:
+    n := start
+    return func() -> int:
+        n += 1
+        return n
+
+counter := make_counter(10)
+println(counter())
+println(counter())
 ```
 
 ### Structs and methods

@@ -169,10 +169,7 @@ func (fl *fnLower) binary(e *ast.BinaryExpr) Value {
 
 	x := fl.eval(e.X)
 	y := fl.eval(e.Y)
-	if e.Op == token.Plus && lt != nil && lt.Kind() == types.String {
-		return fl.b.Call("way_str_concat", []Value{x, y}, types.StringT)
-	}
-	return fl.b.Arith(e.Op, x, y, result)
+	return fl.binaryValue(e.Op, x, y, result)
 }
 
 func isDynamic(t types.Type) bool {
@@ -224,6 +221,23 @@ func (fl *fnLower) binaryValue(op token.Kind, x, y Value, result types.Type) Val
 	}
 	if op == token.Plus && x.Ty != nil && x.Ty.Kind() == types.String {
 		return fl.b.Call("way_str_concat", []Value{x, y}, types.StringT)
+	}
+	if (op == token.Slash || op == token.Percent) && result.Kind() == types.Int &&
+		x.Ty != nil && types.IsInteger(x.Ty) && y.Ty != nil && types.IsInteger(y.Ty) {
+		// Integer division and modulo go through the runtime, which stops with a
+		// source position when the divisor is zero instead of trapping. Widening
+		// byte and rune keeps the call and its result type in agreement.
+		if x.Ty.Kind() != types.Int {
+			x = fl.b.Convert(x, types.IntT)
+		}
+		if y.Ty.Kind() != types.Int {
+			y = fl.b.Convert(y, types.IntT)
+		}
+		name := "way_int_div"
+		if op == token.Percent {
+			name = "way_int_mod"
+		}
+		return fl.b.Call(name, []Value{x, y}, types.IntT)
 	}
 	return fl.b.Arith(op, x, y, result)
 }

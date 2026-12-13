@@ -64,6 +64,10 @@ extern int64_t way_cur_line;
 
 void way_fatal(const char *fmt, ...);
 
+// Integer division and modulo; both abort on a zero divisor.
+int64_t way_int_div(int64_t a, int64_t b);
+int64_t way_int_mod(int64_t a, int64_t b);
+
 // --- strings --------------------------------------------------------------
 
 void *way_str_from_cstr(const char *text);
