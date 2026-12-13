@@ -327,6 +327,21 @@ func TestSemanticErrors(t *testing.T) {
 			src:  "package main\n\nfunc other():\n    print(1)\n",
 			want: "must declare",
 		},
+		{
+			name: "struct map key type",
+			src:  "package main\n\nstruct P:\n    x: int\n\nfunc main():\n    m: map[P]int = nil\n    print(len(m))\n",
+			want: "map key type P is not supported",
+		},
+		{
+			name: "struct map key literal",
+			src:  "package main\n\nstruct P:\n    x: int\n\nfunc main():\n    m := {P{x: 1}: 2}\n    print(len(m))\n",
+			want: "map key type P is not supported",
+		},
+		{
+			name: "float map key type",
+			src:  "package main\n\nfunc main():\n    m: map[float]int = nil\n    print(len(m))\n",
+			want: "map key type float is not supported",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

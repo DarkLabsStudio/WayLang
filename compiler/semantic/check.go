@@ -408,8 +408,8 @@ func (a *Analyzer) resolveType(t ast.TypeExpr) types.Type {
 		if key == nil || elem == nil {
 			return nil
 		}
-		if !types.IsComparable(key) {
-			a.errf(t.Pos(), "map key type %s is not comparable", key)
+		if !types.IsMapKey(key) {
+			a.errf(t.Pos(), "map key type %s is not supported; use string, int or bool", key)
 			return nil
 		}
 		return &types.Map{Key: key, Elem: elem}

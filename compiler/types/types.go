@@ -269,7 +269,21 @@ func IsManaged(t Type) bool {
 	return false
 }
 
-// IsComparable reports whether t may be used as a map key or compared with ==.
+// IsMapKey reports whether t may be used as a map key. It matches the key types
+// the backend can hash and compare, so the front end never accepts a key that
+// the emitter must reject later.
+func IsMapKey(t Type) bool {
+	if t == nil {
+		return false
+	}
+	switch t.Kind() {
+	case String, Int, Bool:
+		return true
+	}
+	return false
+}
+
+// IsComparable reports whether t may be compared with ==.
 func IsComparable(t Type) bool {
 	switch t.Kind() {
 	case Bool, Int, Float, String, Byte, Rune, Any, Error, Nil, InterfaceKind:

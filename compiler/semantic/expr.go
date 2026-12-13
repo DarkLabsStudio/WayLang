@@ -409,8 +409,8 @@ func (a *Analyzer) checkMapLit(e *ast.MapLit, want types.Type) types.Type {
 			a.errf(entry.Value.Pos(), "map value %d: %s", i+1, why)
 		}
 	}
-	if !types.IsComparable(keyT) {
-		a.errf(e.Pos(), "map key type %s is not comparable", keyT)
+	if !types.IsMapKey(keyT) {
+		a.errf(e.Pos(), "map key type %s is not supported; use string, int or bool", keyT)
 	}
 	return a.annotate(e, &types.Map{Key: keyT, Elem: elemT})
 }
