@@ -302,8 +302,8 @@ area := shape.area()
 total := stock["apple"]
 ```
 
-Indexing is bounds-checked at runtime: an out-of-range index aborts with a runtime error. Indexing a
-string yields a `byte`.
+Indexing is bounds-checked at runtime: an out-of-range index aborts with a runtime error. The error
+names the source file and line of the statement that failed. Indexing a string yields a `byte`.
 
 ### Literals
 

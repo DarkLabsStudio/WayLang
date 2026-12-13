@@ -24,6 +24,7 @@ func Emit(mod *ir.Module, prog *semantic.Program) (string, error) {
 		mod:     mod,
 		prog:    prog,
 		strs:    map[string]string{},
+		files:   map[string]string{},
 		decls:   map[string]*runtimeDecl{},
 		structs: map[string]bool{},
 	}
@@ -40,12 +41,14 @@ type emitter struct {
 	mod  *ir.Module
 	prog *semantic.Program
 
-	body     strings.Builder
-	strs     map[string]string
-	strOrder []string
-	decls    map[string]*runtimeDecl
-	structs  map[string]bool
-	curFn    *ir.Function
+	body      strings.Builder
+	strs      map[string]string
+	strOrder  []string
+	files     map[string]string
+	fileOrder []string
+	decls     map[string]*runtimeDecl
+	structs   map[string]bool
+	curFn     *ir.Function
 	// retSeq numbers the aggregate values built by multi-value returns so
 	// that each return site gets unique SSA names.
 	retSeq int
@@ -81,6 +84,10 @@ func (e *emitter) run() (string, error) {
 		}
 		fmt.Fprintf(&head, "@%s = global %s zeroinitializer\n", g.Symbol, lt)
 	}
+
+	// Source position globals, defined by the runtime and updated per statement.
+	head.WriteString("@way_cur_file = external global ptr\n")
+	head.WriteString("@way_cur_line = external global i64\n")
 
 	// Function values are closure records { fn, env }; a named function used as
 	// a value gets a static record with no environment.
@@ -138,6 +145,15 @@ func (e *emitter) run() (string, error) {
 			ti.Symbol, nameSym, ti.Kind, nslots, ti.Symbol)
 	}
 	out.WriteString("\n")
+
+	// Source file names, as plain C strings for way_fatal.
+	for _, file := range e.fileOrder {
+		fmt.Fprintf(&out, "@%s = private unnamed_addr constant [%d x i8] c\"%s\\00\"\n",
+			e.files[file], len(file)+1, cString(file))
+	}
+	if len(e.fileOrder) > 0 {
+		out.WriteString("\n")
+	}
 
 	// String literals.
 	for _, lit := range e.strOrder {
@@ -299,6 +315,9 @@ func (e *emitter) emitInst(i ir.Inst) error {
 			t = "ptr"
 		}
 		fmt.Fprintf(&e.body, "  %%%s = load %s, ptr %s\n", i.Result.Name, t, e.val(i.Ptr))
+	case *ir.Pos:
+		fmt.Fprintf(&e.body, "  store ptr @%s, ptr @way_cur_file\n", e.fileSymbol(i.File))
+		fmt.Fprintf(&e.body, "  store i64 %d, ptr @way_cur_line\n", i.Line)
 	case *ir.Store:
 		t, err := e.typ(i.Val.Ty)
 		if err != nil {
@@ -947,6 +966,31 @@ func (e *emitter) sizeOf(t types.Type) string {
 		return "8"
 	}
 	return "ptrtoint (ptr getelementptr (" + lt + ", ptr null, i32 1) to i64)"
+}
+
+// fileSymbol returns the symbol of the C string that holds a source file name.
+func (e *emitter) fileSymbol(file string) string {
+	if sym, ok := e.files[file]; ok {
+		return sym
+	}
+	sym := fmt.Sprintf("way.file.%d", len(e.fileOrder))
+	e.files[file] = sym
+	e.fileOrder = append(e.fileOrder, file)
+	return sym
+}
+
+// cString escapes text for an LLVM constant byte string.
+func cString(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 32 && c < 127 && c != '"' && c != '\\' {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "\\%02X", c)
+		}
+	}
+	return b.String()
 }
 
 func (e *emitter) stringSymbol(s string) string {

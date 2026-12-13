@@ -138,6 +138,13 @@ type ElemAddr struct {
 // GlobalAddr takes the address of a global variable.
 type GlobalAddr struct{ Result Value }
 
+// Pos records the source position of the statement that is about to run. The
+// runtime reads it when it aborts, so a fatal error names the file and line.
+type Pos struct {
+	File string
+	Line int
+}
+
 // FuncAddr takes the address of a function.
 type FuncAddr struct{ Result Value }
 
@@ -260,6 +267,7 @@ func (*Store) isInst()       {}
 func (*FieldAddr) isInst()   {}
 func (*ElemAddr) isInst()    {}
 func (*GlobalAddr) isInst()  {}
+func (*Pos) isInst()         {}
 func (*FuncAddr) isInst()    {}
 func (*Arith) isInst()       {}
 func (*Compare) isInst()     {}
@@ -445,6 +453,15 @@ func (b *Builder) GlobalPtr(symbol string, t types.Type) Value {
 	res.Name = symbol
 	b.emit(&GlobalAddr{Result: res})
 	return res
+}
+
+// SetPos records the source position of the statement that comes next, so a
+// runtime abort can name the file and line.
+func (b *Builder) SetPos(file string, line int) {
+	if file == "" || line <= 0 {
+		return
+	}
+	b.emit(&Pos{File: file, Line: line})
 }
 
 // FuncPtr takes a function's address.

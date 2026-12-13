@@ -57,6 +57,11 @@ void way_register_global(void *addr);
 void way_rt_init(int argc, char **argv);
 int64_t way_gc_collection_count(void);
 int64_t way_gc_live_bytes(void);
+// Source position of the statement that is running. The compiler stores these
+// before every statement; way_fatal prints them when they are set.
+extern const char *way_cur_file;
+extern int64_t way_cur_line;
+
 void way_fatal(const char *fmt, ...);
 
 // --- strings --------------------------------------------------------------

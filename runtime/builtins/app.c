@@ -19,9 +19,19 @@ extern void way_user_main(void);
 
 // --- diagnostics ----------------------------------------------------------
 
+// The compiler updates these before every statement, so an abort can name the
+// source line it happened on. They are null and zero before the first one.
+const char *way_cur_file = NULL;
+int64_t way_cur_line = 0;
+
 void way_fatal(const char *fmt, ...) {
   fflush(stdout);
-  fputs("runtime error: ", stderr);
+  if (way_cur_file != NULL) {
+    fprintf(stderr, "%s:%lld: runtime error: ", way_cur_file,
+            (long long)way_cur_line);
+  } else {
+    fputs("runtime error: ", stderr);
+  }
   va_list ap;
   va_start(ap, fmt);
   vfprintf(stderr, fmt, ap);

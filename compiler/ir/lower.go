@@ -246,6 +246,10 @@ func (fl *fnLower) stmt(s ast.Stmt) {
 	if s == nil {
 		return
 	}
+	// Record the position first, so a runtime abort during this statement
+	// reports the line the user wrote rather than the previous statement.
+	pos := s.Pos()
+	fl.b.SetPos(pos.File, pos.Line)
 	fl.safepoint()
 	switch s := s.(type) {
 	case *ast.ExprStmt:

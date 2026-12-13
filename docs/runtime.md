@@ -25,9 +25,14 @@ int main(int argc, char **argv) {
 reads `WAY_GC_THRESHOLD_BYTES`. The compiler lowers user code into `way_user_main`; a WayLang `main`
 never sees process arguments directly, which is why `os.args()` exists.
 
-`os.exit(code)` flushes and terminates the process. `way_fatal` prints `runtime error: ...` to stderr
-and exits with status 1; it is used for out-of-memory conditions, bounds violations, nil maps and
-other unrecoverable faults.
+`os.exit(code)` flushes and terminates the process. `way_fatal` prints
+`file:line: runtime error: ...` to stderr and exits with status 1; it is used for out-of-memory
+conditions, bounds violations, nil maps and other unrecoverable faults.
+
+The compiler stores the source position of a statement in `way_cur_file` and `way_cur_line` before
+the statement runs. `way_fatal` prints those values, so an abort names the `.way` file and line of the
+statement that failed. Before the first statement the file is null and the message has no prefix.
+The position is per statement, not per subexpression.
 
 ## Files and standard input
 
