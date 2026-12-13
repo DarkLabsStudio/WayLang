@@ -424,4 +424,4 @@ ignored:
 
 ## License
 
-No license file has been added yet.
+WayLang is released under the MIT License. See [LICENSE](LICENSE).
